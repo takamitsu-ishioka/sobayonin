@@ -1,0 +1,4 @@
+# Which address answers mail that arrived at each imc account. Copy to senders.local.tsv and edit.
+# <command> is called as: command <from> <to> <subject> <in_reply_to> < text
+# account	from	command
+example	Taro Nippon <taro@example.com>	~/bin/smtp/smtp_message_send.sh

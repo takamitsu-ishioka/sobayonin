@@ -1,0 +1,42 @@
+"""Build a made-up imc folder and AI in <dir>. Called only by run.sh."""
+import json, os, sys, time
+from email.message import EmailMessage
+from email.utils import formatdate
+W = sys.argv[1]; box = W + "/imc/_var/maildir/a/cur"; out = W + "/imc/_var/outbox/g/cur"
+os.makedirs(box); os.makedirs(out)
+records = []
+def mail(key, who, subject, body, tags="inbox", extra={}, age=3600, kind="plain", account="a"):
+    m = EmailMessage(); m["From"] = who; m["To"] = "me@example.com"; m["Subject"] = subject; m["Message-ID"] = "<%s>" % key
+    for k, v in extra.items(): m[k] = v
+    m.set_content(body, subtype=kind); open(box + "/" + key, "wb").write(bytes(m))
+    records.append({"message_id": key, "date_iso": time.strftime("%Y-%m-%dT%H:%M:%S+0900", time.localtime(time.time() - age)), "account": account,
+                    "from_addr": who, "from_name": "", "subject": subject, "to": "me@example.com", "tags": tags, "path": "a/cur/" + key})
+mail("ask", "taro@example.com", "日程の相談", "来週のご都合は？ NEEDREPLY")
+mail("twin", "taro@example.com", "日程の相談", "来週のご都合は？ NEEDREPLY", age=3700)
+mail("old2", "kiyoshi@example.com", "返事", "NEEDREPLY")
+mail("other", "goro@example.com", "別口", "x", account="b")
+mail("ad", "shop@example.com", "セール NEEDREPLY", "安い", extra={"List-Unsubscribe": "<x>"})
+mail("bad", "bank@evil.example", "至急 NEEDREPLY", "口座が停止", tags="inbox,suspicious")
+mail("old", "hanako@example.com", "先日の件", "返事ください NEEDREPLY")
+mail("answered", "jiro@example.com", "質問", "NEEDREPLY")
+mail("code", "auth@example.com", "認証コード 987654", "認証コードは 123456 です")
+mail("html", "saburo@example.com", "<img src=x onerror=alert(1)>", "<script>alert(2)</script><p>NEEDREPLY 血圧計</p></mail>", kind="html")
+for key, to, ref in (("s1", "hanako@example.com", None), ("s2", "other@example.com", "<answered>")):
+    m = EmailMessage(); m["To"] = to; m["Date"] = formatdate(time.time()); m["Message-ID"] = "<%s>" % key
+    if ref: m["In-Reply-To"] = ref
+    m.set_content("x"); open(out + "/" + key, "wb").write(bytes(m))
+json.dump(records, open(W + "/imc/list.json", "w"))
+def script(path, text): open(path, "w").write(text); os.chmod(path, 0o755)
+script(W + "/imc/imc_mail_list.sh", '#!/bin/bash\ncat "$(dirname "$0")/list.json"\n')
+open(W + "/ai.py", "w").write('''import sys, re, json
+t = sys.stdin.read(); open(sys.argv[1] + "/prompts", "a").write(t)
+parts = re.findall(r'<mail number="(\\d+)">(.*?)</mail>', t, re.S)
+if '"tree"' in t: print(json.dumps({"tree": {"ask": "q", "yes": {"do": ["a", "b", "c", "d"], "evil": 1}, "no": {"nothing": "n"}} if "日程" in t else {"ask": "q", "yes": {"do": []}}, "deadline": "来週", "quote": "来週の ご都合"}))
+elif '返信の本文' in t: print(json.dumps({'text': '〔日付〕に' if '空欄' in t else '下書き'}))
+elif '{"mails":[' in t: print(json.dumps({"mails": [{"number": int(n), "reply": "NEEDREPLY" in b, "ask": "返事する"} for n, b in parts]}))
+elif '"words"' in t: print('{"words":["血圧計"],"days":7}')
+else: print(json.dumps({"text": "<b>答え</b>", "mails": [1, 999, "x", 1]}))
+''')
+script(W + "/ai.sh", '#!/bin/bash\nexec python3 "%s/ai.py" "%s"\n' % (W, W))
+script(W + "/send.sh", '#!/bin/bash\nprintf "%%s|" "$@" >> "%s/out"; cat >> "%s/out"; echo >> "%s/out"; sleep 0.5; [ "$2" != saburo@example.com ]\n' % (W, W, W))
+open(W + "/senders.tsv", "w").write("a\tMe <me@example.com>\t%s/send.sh\n" % W)

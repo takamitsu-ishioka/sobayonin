@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>側用人</title>
+<style>
+:root{--bg:#f3f1ea;--card:#fff;--ink:#22302b;--dim:#6b756f;--line:#dcd9ce;--main:#1f5a48;--red:#a63a2b}
+@media(prefers-color-scheme:dark){:root{--bg:#161b19;--card:#212826;--ink:#e8ebe6;--dim:#9aa59f;--line:#36403c;--main:#7cc3a9;--red:#e58a7b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 18px 130px}
+.name{color:var(--dim);font-size:15px;margin:0}
+h1{font-size:30px;line-height:1.35;margin:2px 0 4px}
+h1 b{color:var(--main);font-size:46px;margin:0 4px}
+.sum{color:var(--dim);font-size:15px;margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.card .ask{font-size:20px;font-weight:700}
+.card .who{overflow-wrap:anywhere}
+.meta{color:var(--dim);font-size:14px;overflow-wrap:anywhere}
+.row[hidden]{display:none}
+.row{display:flex;gap:10px;margin-top:10px}
+button{font:inherit;font-size:15px;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--main);outline-offset:1px}
+.bad{color:var(--red);font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.7 inherit;font-family:inherit;border-top:1px solid var(--line);margin:12px 0 0;padding-top:12px;max-height:60vh;overflow:auto}
+.me{margin:26px 0 8px auto;width:fit-content;max-width:85%;background:var(--main);color:var(--bg);border-radius:14px;padding:8px 14px;white-space:pre-wrap}
+.answer{margin:8px 0;white-space:pre-wrap}
+.reply{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.reply label{display:block;font-weight:700;margin-bottom:6px}
+.reply textarea{display:block;width:100%;height:auto;resize:vertical}
+.guide{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.guide .big{font-size:22px;font-weight:700;line-height:1.5}
+.go{background:var(--main);color:var(--bg);border-color:var(--main)}
+button:disabled{opacity:.5}
+form{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 18px}
+form div{max-width:760px;margin:0 auto;display:flex;gap:10px}
+textarea{flex:1;min-width:0;font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:none;height:50px}
+form button{background:var(--main);color:var(--bg);border:0;padding:0 22px}
+form button:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<main>
+<p class="name">側用人</p>
+<h1 id="head">メールを読んでいます</h1>
+<p class="sum" id="sum"></p>
+<section id="cards"></section>
+<section id="talk" aria-live="polite"></section>
+</main>
+<form id="form"><div>
+<textarea id="text" aria-label="メッセージについて尋ねる" placeholder="例: 血圧計はいつ届く？"></textarea>
+<button id="send">聞く</button>
+</div></form>
+<script>
+"use strict";
+// Everything from mail or the AI goes in through textContent, so it can only ever be text.
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+function when(iso) {
+  const d = new Date(iso.slice(0, 19)), t = iso.slice(11, 16);
+  return (d.getMonth() + 1) + "/" + d.getDate() + "（" + "日月火水木金土"[d.getDay()] + "）" + t;
+}
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+function card(c, finish) {
+  const box = el("article", "card");
+  if (c.ask) box.append(el("div", "ask", c.ask));
+  if (c.suspicious) box.append(el("div", "bad", "詐欺の疑いで隔離中"));
+  box.append(el("div", "who", c.who), el("div", "meta", c.subject), el("div", "meta", when(c.when) + "　" + c.account + " に届いた"));
+  const done = async b => { b.disabled = true; try { await api("/api/finish", {id: c.id}); box.remove(); await count(); } catch (e) { b.disabled = false; b.textContent = "失敗。もう一度押す"; } };
+  const row = el("div", "row"), open = el("button", "", "原文を見る");
+  let text = null;
+  open.onclick = async () => {
+    if (text) { text.remove(); text = null; open.textContent = "原文を見る"; return; }
+    try {
+      const m = await api("/api/mail?id=" + encodeURIComponent(c.id));
+      text = el("pre", "", "差出人: " + m.who + " <" + m.from + ">\n宛先: " + m.to + "\n\n" + (m.body || "（本文に文字がありません）"));
+    } catch (e) { text = el("pre", "bad", "読めませんでした: " + e.message); }
+    box.append(text); open.textContent = "閉じる";
+  };
+  row.append(open);
+  if (!c.suspicious) {
+    const s = el("button", "", "何をすればいい？");
+    s.onclick = async () => {
+      const start = Date.now(), g = el("div", "guide"), tick = () => { g.textContent = "メールを読んでいます… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+      const close = () => { g.remove(); row.hidden = false; s.focus(); };
+      row.hidden = true; box.append(g); tick(); const timer = setInterval(tick, 1000);
+      try { const a = await api("/api/guide", {id: c.id}); clearInterval(timer); walk(g, a, close, finish && done); }
+      catch (e) { clearInterval(timer); close(); s.textContent = "失敗。もう一度押す"; }
+    };
+    row.append(s);
+    const b = el("button", "go", "返信する");
+    b.onclick = () => { row.hidden = true; answer(c, box, () => { row.hidden = false; b.focus(); }); };
+    row.append(b);
+  }
+  if (finish) {
+    const b = el("button", "", "片付いた");
+    b.onclick = () => done(b);
+    row.append(b);
+  }
+  box.append(row);
+  return box;
+}
+// One question or one thing to do at a time. "戻る" and Escape go back one step; at the first step they close.
+function walk(g, a, close, done) {
+  const past = [];
+  const back = () => { past.pop(); past.length ? past.at(-1)() : close(); };
+  const go = f => { past.push(f); f(); };
+  g.onkeydown = e => { if (e.key === "Escape") back(); };
+  function show(text, small, buttons) {
+    const r = el("div", "row"), made = [...buttons, ["戻る", back]].map(([name, act, main]) => {
+      const b = el("button", main ? "go" : "", name); b.onclick = () => act(b); return b; });
+    r.append(...made);
+    g.replaceChildren(el("div", "big", text), ...small.filter(Boolean).map(t => el("div", "meta", t)), r);
+    made[0].focus();
+  }
+  const end = done ? [["片付いた", done, true]] : [];
+  const cut = a.cut && "長いメールなので、後ろの部分は読んでいません";
+  function node(n) {
+    if (n.ask) go(() => show(n.ask, [cut], [["はい", () => node(n.yes)], ["いいえ", () => node(n.no)],
+      ["分からない", () => go(() => show(n.unsure || "「原文を見る」で確かめてください", ["確かめたら、戻って答えてください"], []))]]));
+    else if (n.nothing) go(() => show("することは、ありません", [n.nothing, cut], end));
+    else step(n.do, 0);
+  }
+  function step(list, i) {
+    const last = i === list.length - 1;
+    const by = a.deadline && "期限: " + a.deadline + (a.deadline_found ? "" : "（原文で確かめられません。「原文を見る」で確認を）");
+    go(() => show(list[i], [by, cut], last ? end : [["できた", () => step(list, i + 1), true]]));
+  }
+  node(a.tree);
+}
+// Answering is two frames: what to say, then the text to send. "戻る" and Escape go back one frame.
+function answer(c, box, close) {
+  let wish = "";
+  const f = el("div", "reply"), note = el("div", "meta");
+  note.setAttribute("aria-live", "polite");
+  box.append(f);
+  let back = null;
+  f.onkeydown = e => { if (e.key === "Escape" && !e.isComposing && back) back(); };
+  function frame(label, value, lines, go, act) {
+    const l = el("label", "", label), t = el("textarea"), r = el("div", "row"), g = el("button", "go", go), b = el("button", "", "戻る");
+    t.value = value; t.rows = lines; l.append(t); note.textContent = ""; note.className = "meta";
+    const leave = back; b.onclick = leave; r.append(g, b);
+    g.onclick = async () => {
+      const start = Date.now(), tick = () => { note.textContent = act.wait + " " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+      g.disabled = b.disabled = t.disabled = true; back = null; note.className = "meta"; tick();
+      const timer = setInterval(tick, 1000);
+      try { const v = await act.run(t.value); clearInterval(timer); act.done(v); }
+      catch (e) { clearInterval(timer); note.className = "bad"; note.textContent = e.message; g.disabled = b.disabled = t.disabled = false; back = leave; }
+    };
+    f.replaceChildren(l, r, note); t.focus();
+    return l;
+  }
+  function first() {
+    back = () => { f.remove(); close(); };
+    const l = frame("何と返しますか？（短くてよい。空なら、おまかせ）", wish, 2, "文案を作る", {wait: "文案を書いています…",
+      run: v => { wish = v; return api("/api/draft", {id: c.id, wish: v}); }, done: second});
+    l.querySelector("textarea").placeholder = "例: 詳細希望";
+  }
+  function second(d) {
+    back = first;
+    frame("この本文で送ります（直せます）", d.text, Math.min(18, d.text.split("\n").length + 3), "送る", {wait: "送っています…",
+      run: v => api("/api/send", {id: c.id, text: v}),
+      done: w => { f.replaceChildren(el("div", "ask", "送りました"), el("div", "meta", "宛先: " + w.to)); count(); }});
+    f.prepend(el("div", "meta", "差出人: " + d.from), el("div", "meta", "宛先: " + d.to), el("div", "meta", "件名: " + d.subject));
+  }
+  first();
+}
+function head(v) { $("head").replaceChildren(...(v.cards.length ? ["返事が要るのは", el("b", "", String(v.cards.length)), "件"] : ["返事が要るものは、ありません"])); }
+async function count() { head(await api("/api/inbox")); }   // leaves the cards alone, so an unfinished answer is not lost
+async function inbox() {
+  let v;
+  try { v = await api("/api/inbox"); } catch (e) { $("head").textContent = "側用人が止まっています"; $("sum").textContent = "sobayonin_serve.sh を動かすと、続きから始まります"; setTimeout(inbox, 3000); return; }
+  if (v.state === "ready") {
+    head(v);
+    $("cards").replaceChildren(...v.cards.map(c => card(c, true)));
+  } else if (v.state === "error") {
+    $("head").textContent = "返事が要るものを選べませんでした"; $("sum").textContent = v.error; return;
+  } else {
+    $("head").textContent = v.state === "reading" ? "メールを読んでいます" : "返事が要るものを選んでいます";
+    setTimeout(inbox, 1000);
+  }
+  $("sum").textContent = v.latest ? "この 14 日に届いた " + v.read + " 通から選びました。怪しい " + v.suspicious + " 通は隔離しました。最後に届いたのは " + when(v.latest) : "";
+  if (v.state !== "ready") $("sum").textContent = v.seconds + " 秒";
+}
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const q = $("text").value.trim();
+  if (!q || $("send").disabled) return;
+  $("text").value = ""; $("send").disabled = true;
+  const a = el("div", "answer"), start = Date.now();
+  $("talk").append(el("div", "me", q), a);
+  const tick = () => { a.textContent = "探しています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+  tick(); const timer = setInterval(tick, 1000);
+  a.scrollIntoView({block: "center"});
+  try {
+    const r = await api("/api/ask", {text: q});
+    clearInterval(timer); a.textContent = r.text;
+    a.after(...r.cards.map(c => card(c, false)));
+  } catch (err) {
+    clearInterval(timer); a.className = "answer bad"; a.textContent = "答えられませんでした。もう一度聞いてください。（" + err.message + "）"; $("text").value = q;
+  }
+  $("send").disabled = false; $("text").focus(); a.scrollIntoView({block: "center"});
+};
+$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); } };
+inbox();
+</script>
+</body>
+</html>

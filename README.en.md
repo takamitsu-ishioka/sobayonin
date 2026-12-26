@@ -64,6 +64,8 @@ You can replace them with tools of your own, as long as they work with the same 
 - "Schedule" shows 30 days of Google Calendar starting today, and lets you add, edit, and delete. Writing happens only when a person presses a button, and only the changed fields are written
 - "Consult the AI" is available for both mail and events. When you ask, only that one item is passed to the AI. The AI can neither write nor send; it answers which button you should press
 - Even after a reload, the place you had open, the text you were writing, and the consultation come back (the browser remembers them for 14 days). The only thing that doesn't come back is the screen you were showing
+- "Back to the start" (最初に戻る) returns to the first screen in one press, however deep you are, and clears the dialogue. "Undo that" (元に戻したい) brings back both the dialogue and what you were writing
+- Esc while the AI is thinking stops it. At any other time, Esc goes back one step. Sending cannot be stopped midway
 - A sequence of things you asked for can be turned into a button ("Make the current steps into a button?"). A program executes them in order; the AI only reads and writes
 - The left column is a tree. The top level can be opened and closed, and any item can be renamed (leaving it empty restores the original name)
 - "I want to reply with a quote" puts `>` on every line of the original so that you can write replies in between. No AI is used

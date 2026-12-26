@@ -136,7 +136,25 @@ same("two presses send once", codes, [200, 400])
 same("sent to the writer, as an answer", sent(), "Me <me@example.com>|kiyoshi@example.com|Re: 返事|<old2>|はい\n")
 same("quote: sent with the answer, though the quote has a blank in it", (post("/api/send", id="quote", text=q["text"] + "はい"), sent().endswith("|<quote>|" + q["text"] + "はい\n")), (200, True))
 same("a failed sending is not repeated", (post("/api/send", id="html", text="はい"), post("/api/send", id="html", text="はい"), sent().count("saburo")), (500, 400, 1))
+def told(question, words):
+    before = len(open(W + "/prompts").read()); post("/api/ask", text=question); return words in open(W + "/prompts").read()[before:]
+post("/api/ask", text="目印の話")
+same("the talk goes on", told("続き", "目印の話"), True)
+same("way out: the AI no longer hears the old talk", (post("/api/out"), told("新しい話", "目印の話")), (200, False))
+same("undo: it hears both", (post("/api/undo"), told("また", "目印の話"), told("また", "新しい話")), (200, True, True))
+import subprocess, threading
+got, kept = [], len(open(W + "/state/dialogue.tsv").readlines())
+slow = threading.Thread(target=lambda: got.append(call("POST", "/api/ask", {"text": "とても遅い話", "job": "j1"})[0])); slow.start()
+asleep = lambda: subprocess.run(["pgrep", "-f", "sleep 7777"], stdout=subprocess.DEVNULL).returncode == 0
+for _ in range(100):
+    if asleep(): break
+    time.sleep(0.05)
+same("stop: the AI is at work first", asleep(), True)
+same("stop", (post("/api/stop", job="j1"), slow.join(5), got), (200, None, [409]))
+time.sleep(0.2)
+same("stop: nothing the AI started is left, and nothing is recorded", (asleep(), len(open(W + "/state/dialogue.tsv").readlines()) - kept), (False, 0))
+same("stop: too late does no harm", (post("/api/stop", job="gone"), post("/api/ask", text="次", job="j2")), (200, 200))
 same("finish", call("POST", "/api/finish", {"id": "ask"})[0], 200)
 same("finished is gone", [c["id"] for c in json.loads(call("GET", "/api/inbox")[1])["cards"]], ["html"])
-same("dialogue and drafts kept", len(open(W + "/state/dialogue.tsv").readlines()), 24)
+same("dialogue and drafts kept", len(open(W + "/state/dialogue.tsv").readlines()), 36)
 same("page never writes HTML", "innerHTML" in open(os.path.join(os.path.dirname(__file__), "..", "page.html")).read(), False)

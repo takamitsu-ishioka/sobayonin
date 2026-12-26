@@ -92,6 +92,7 @@ form button:disabled{opacity:.5}
 .card{box-shadow:0 1px 3px #0000000f;transition:box-shadow .25s,border-color .25s}
 .card:hover{box-shadow:0 6px 20px #00000017}
 #cards>.card,#plan>.card,#look>.card,#talk>.card,#pane-about>.card{animation:rise .45s var(--soft) backwards;animation-delay:calc(min(sibling-index(),8)*45ms)}
+.out{display:grid;gap:6px;margin:0 0 14px}
 main section{animation:appear .3s}      /* only opacity: a moving section would carry the fixed box at the bottom with it */
 main section h1{animation:slide .4s var(--soft)}
 .reply,.guide,.kids.fresh,.card>pre{animation:unroll .42s var(--soft);scroll-margin-bottom:110px}
@@ -127,7 +128,7 @@ main{margin-left:0;padding:18px 16px 130px} form{left:0;padding:12px 16px}
 </style>
 </head>
 <body>
-<nav aria-label="大区分"><p class="name">側用人</p><div id="tree"></div></nav>
+<nav aria-label="大区分"><p class="name">側用人</p><div class="out"><button id="out"></button><button id="undo" hidden></button></div><div id="tree"></div></nav>
 <main>
 <section id="pane-message">
 <h1 id="head">メールを読んでいます</h1>
@@ -184,6 +185,7 @@ const ICONS = {
   "直したい": PENCIL,
   "消したい": BIN,
   "戻る": "M15 5l-7 7l7 7",
+  "最初に戻る": "M14 4h6v16h-6 M15 12H3 M8 7l-5 5l5 5", "元に戻したい": BACK_TO,
   "はい": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M8 12.5l3 3l5-6",
   "いいえ": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9 9l6 6 M15 9l-6 6",
   "分からない": HELP,
@@ -261,12 +263,29 @@ function when(iso) {
   const d = new Date(iso.slice(0, 19)), t = iso.slice(11, 16);
   return (d.getMonth() + 1) + "/" + d.getDate() + "（" + "日月火水木金土"[d.getDay()] + "）" + t;
 }
-async function api(path, body) {
+async function ask_server(path, body) {
   const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
   const j = await r.json();
   if (!r.ok) throw new Error(j.error);
   return j;
 }
+// While the AI works, Escape stops it, the latest first. Sending and writing to the calendar are not on this list: they cannot be taken back.
+const BY_AI = ["/api/ask", "/api/consult", "/api/guide", "/api/draft", "/api/tidy", "/api/see", "/api/look"], working = [];
+const hint = () => working.length ? "（Esc で停止）" : "";
+let jobs = 0;
+async function api(path, body) {
+  if (!BY_AI.includes(path)) return ask_server(path, body);
+  const work = {id: Date.now() + "-" + ++jobs};
+  const stopped = new Promise((_, no) => { work.stop = () => { ask_server("/api/stop", {job: work.id}).catch(() => {}); no(Object.assign(new Error("止めました"), {stopped: true})); }; });
+  working.push(work);
+  try { return await Promise.race([ask_server(path, {...body, job: work.id}), stopped]); }
+  finally { working.splice(working.indexOf(work), 1); }
+}
+function stop_key(e) {
+  if (e.key !== "Escape" || e.isComposing || !working.length) return;
+  e.preventDefault(); e.stopPropagation(); working.at(-1).stop();
+}
+document.addEventListener("keydown", stop_key, true);
 // What was open and half-written, kept in this browser so that a reload brings it back. Forgotten after 14 days.
 const memory = {
   get(key) { try { return JSON.parse(localStorage.getItem("s:" + key)).v; } catch (e) { return null; } },
@@ -301,11 +320,11 @@ function card(c, finish) {
     const g = el("div", "guide"), close = () => { keep(null); leave(g); row.hidden = false; s.focus(); };
     const show = (a, path) => walk(g, a, close, finish && done, path => keep({panel: "guide", a, path}), path);
     s.onclick = async () => {
-      const start = Date.now(), tick = () => { g.textContent = "メールを読んでいます… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+      const start = Date.now(), tick = () => { g.textContent = "メールを読んでいます… " + Math.floor((Date.now() - start) / 1000) + " 秒" + hint(); };
       make_way(row); g.className = "guide busy"; tick(); row.after(g);   // where the button was, above any open mail text
       const timer = setInterval(tick, 1000);
       try { const a = await api("/api/guide", {id: c.id}); clearInterval(timer); g.className = "guide"; show({...a, subject: c.subject}, []); }
-      catch (e) { clearInterval(timer); close(); label(s, "失敗。もう一度押す"); }
+      catch (e) { clearInterval(timer); close(); if (!e.stopped) label(s, "失敗。もう一度押す"); }
     };
     row.append(s);
     if (old.panel === "guide") { make_way(row); row.after(g); show(old.a, old.path); }
@@ -343,11 +362,11 @@ function consult(f, kind, id, close, typing, text) {
   go.onclick = async () => {
     const q = t.value.trim();
     if (!q || go.disabled) return t.focus();
-    const start = Date.now(), tick = () => { note.textContent = "考えています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+    const start = Date.now(), tick = () => { note.textContent = "考えています… " + Math.floor((Date.now() - start) / 1000) + " 秒" + hint(); };
     go.disabled = t.disabled = true; note.className = "meta busy"; tick();
     const timer = setInterval(tick, 1000);
     try { const a = await api("/api/consult", {kind, id, question: q, said}); said.push([q, a.text]); memory.set("said:" + kind + id, said.slice(-30)); swell(f, () => add(said.at(-1))); t.value = ""; typing(""); note.textContent = ""; }
-    catch (e) { note.className = "bad"; note.textContent = e.message; }
+    catch (e) { note.className = e.stopped ? "meta" : "bad"; note.textContent = e.message; }
     clearInterval(timer); go.disabled = t.disabled = false; t.focus();
   };
   t.onkeydown = e => {
@@ -410,11 +429,11 @@ function answer(c, row, close, quoted, keep, old) {
     for (const [i, act] of acts.entries()) {
       const g = el("button", i ? "" : "go", act.name);
       g.onclick = async () => {
-        const start = Date.now(), tick = () => { note.textContent = act.wait + " " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+        const start = Date.now(), tick = () => { note.textContent = act.wait + " " + Math.floor((Date.now() - start) / 1000) + " 秒" + hint(); };
         lock(true); back = null; note.className = "meta busy"; tick();
         const timer = setInterval(tick, 1000);
         try { const v = await act.run(t.value); clearInterval(timer); act.done(v); }
-        catch (e) { clearInterval(timer); note.className = "bad"; note.textContent = e.message; lock(false); back = leave; }
+        catch (e) { clearInterval(timer); note.className = e.stopped ? "meta" : "bad"; note.textContent = e.message; lock(false); back = leave; }
       };
       all.push(g); r.append(g);
     }
@@ -547,10 +566,10 @@ async function show_panel(goal, stream, steps) {
     look(); tell();
   }
   async function send(path, more, done, again, back) {
-    const start = Date.now(), big = el("div", "big busy"), tick = () => { big.textContent = "画面を見ています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+    const start = Date.now(), big = el("div", "big busy"), tick = () => { big.textContent = "画面を見ています… " + Math.floor((Date.now() - start) / 1000) + " 秒" + hint(); };
     frame(big); tick(); const timer = setInterval(tick, 1000);
     try { const a = await api(path, more()); clearInterval(timer); if (live()) done(a); }
-    catch (e) { clearInterval(timer); if (live()) frame(el("div", "big", "答えられませんでした"), el("div", "bad", e.message), row(button("もう一度", again, true), button("戻る", back))); }
+    catch (e) { clearInterval(timer); if (live()) frame(el("div", "big", e.stopped ? e.message : "答えられませんでした"), el("div", "bad", e.stopped ? "" : e.message), row(button("もう一度", again, true), button("戻る", back))); }
   }
   function choices() {
     const list = el("div", "list");
@@ -639,7 +658,7 @@ async function show_panel(goal, stream, steps) {
     small = await window.documentPictureInPicture.requestWindow({width: 400, height: 560});
     small.document.head.append(document.querySelector("style").cloneNode(true));
     small.document.title = "側用人"; small.document.body.append(p);
-    small.document.addEventListener("keydown", type_example);
+    small.document.addEventListener("keydown", type_example); small.document.addEventListener("keydown", stop_key, true);
     small.addEventListener("pagehide", () => { small = null; end("画面を見るのをやめました"); });
     $("look").replaceChildren(el("div", "meta", "小さな窓を見てください"), row(button("別の窓を選ばせて", () => ask_screen(""))));
   }
@@ -884,7 +903,7 @@ $("form").onsubmit = async e => {
   $("text").value = ""; memory.set("ask", null); $("send").disabled = true;
   const a = el("div", "answer busy"), start = Date.now();
   $("talk").append(el("div", "me", q), a);
-  const tick = () => { a.textContent = "探しています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+  const tick = () => { a.textContent = "探しています… " + Math.floor((Date.now() - start) / 1000) + " 秒" + hint(); };
   tick(); const timer = setInterval(tick, 1000);
   a.scrollIntoView({block: "center"});
   try {
@@ -893,7 +912,7 @@ $("form").onsubmit = async e => {
     talked.push([q, r.text, r.cards]); memory.set("talk", talked.slice(-20));
     a.after(...r.cards.map(c => card(c, false)));
   } catch (err) {
-    clearInterval(timer); a.className = "answer bad"; a.textContent = "答えられませんでした。もう一度聞いてください。（" + err.message + "）"; $("text").value = q; memory.set("ask", q);
+    clearInterval(timer); a.className = err.stopped ? "answer" : "answer bad"; a.textContent = err.stopped ? err.message : "答えられませんでした。もう一度聞いてください。（" + err.message + "）"; $("text").value = q; memory.set("ask", q);
   }
   $("send").disabled = false; $("text").focus(); a.scrollIntoView({block: "center"});
 };
@@ -915,6 +934,28 @@ function settle() {
 function scroll_back() { if (scrolled) return; scrolled = true; settle(); window.scrollTo(0, height); }
 window.addEventListener("scroll", () => { if (!scrolled) return; clearTimeout(wait_scroll); wait_scroll = setTimeout(() => memory.set("scroll", window.scrollY), 200); });
 memory.clean();
+// The way out from any depth: every open box closes, the talk is cleared, and the first screen is back.
+// What was open is set aside, so that one press brings it back. What was done since then stays.
+const OPEN = /^s:(open:|text:|talk$|ask$|now$|scroll$)/;
+label($("out"), "最初に戻る"); label($("undo"), "元に戻したい");
+$("undo").hidden = !memory.get("aside");
+async function out(path, change) {
+  $("out").disabled = $("undo").disabled = true;
+  try { await api(path, {}); change(); location.reload(); }
+  catch (e) { $("out").disabled = $("undo").disabled = false; label($("out"), "失敗。もう一度押す"); }
+}
+$("out").onclick = () => out("/api/out", () => {
+  for (const work of [...working]) work.stop();
+  const aside = {};
+  for (const key of Object.keys(localStorage)) if (OPEN.test(key)) { aside[key.slice(2)] = memory.get(key.slice(2)); localStorage.removeItem(key); }
+  if (Object.keys(aside).some(k => !["now", "scroll"].includes(k))) memory.set("aside", aside);
+});
+$("undo").onclick = () => out("/api/undo", () => {
+  const {talk, ...aside} = memory.get("aside") || {};
+  if (talk) memory.set("talk", [...talk, ...(memory.get("talk") || [])].slice(-20));
+  for (const [key, v] of Object.entries(aside)) if (["now", "scroll"].includes(key) || memory.get(key) === null) memory.set(key, v);
+  memory.set("aside", null);
+});
 Promise.resolve(pick(was)).then(() => { if (was !== "message") scroll_back(); });
 adder($("plan-add"), $("plan-new"), "open:new", "");
 look_button();

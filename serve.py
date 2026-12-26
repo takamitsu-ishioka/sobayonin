@@ -22,6 +22,7 @@ import http.server
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,8 @@ view = {"calendar": CALENDAR != "NONE", "state": "reading", "since": time.time()
 mails = {}           # message id -> mail
 sending = set()      # mails being answered right now, so that one press sends once
 turns = []           # this run's dialogue, for context
+aside = []           # what "最初に戻る" took out of it, to bring back
+talks = [0]          # how many times it was cleared
 
 
 def log(text):
@@ -209,11 +212,37 @@ def for_ai(number, m, length):
     return '<mail number="%d">\n%s\n</mail>' % (number, text.replace("</mail", "< /mail"))
 
 
+asking = threading.local()   # .job: the name the page gave to what this thread is asking
+running = {}                 # job -> the AI command at work
+stopped = set()              # jobs the person stopped
+
+
+def stop(job):
+    with lock:
+        stopped.add(job)
+        if job in running and running[job].poll() is None:
+            os.killpg(running[job].pid, signal.SIGTERM)
+
+
 def ask_ai(prompt, pictures=("NONE",)):
-    done = subprocess.run([AI, *pictures], input=prompt.encode(), capture_output=True)
-    text = done.stdout.decode("utf-8", "replace")
+    job = getattr(asking, "job", None)
+    with lock:
+        if job in stopped:
+            raise RuntimeError("止めました")
+        # In a group of its own, so that everything the command started can be stopped with it.
+        done = subprocess.Popen([AI, *pictures], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        if job:
+            running[job] = done
+    try:
+        out, err = done.communicate(prompt.encode())
+    finally:
+        with lock:
+            running.pop(job, None)
+    if job in stopped:
+        raise RuntimeError("止めました")
+    text = out.decode("utf-8", "replace")
     if done.returncode != 0:
-        raise RuntimeError("the AI command failed: " + (done.stderr.decode("utf-8", "replace") or text)[-300:])
+        raise RuntimeError("the AI command failed: " + (err.decode("utf-8", "replace") or text)[-300:])
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
         raise RuntimeError("the AI did not return JSON")
@@ -844,6 +873,7 @@ def talk(question):
     with lock:
         everything = list(mails.values())
         history = "\n".join("%s: %s" % t for t in turns[-10:]) or "（なし）"
+        started = talks[0]
         waiting = "\n".join("- %s「%s」%s" % (c["who"], c["subject"], c["ask"]) for c in view["cards"]) or "（なし）"
     plan = ask_ai(FIND % (now, TALK_DAYS, history, question))
     words = [w.lower() for w in plan.get("words", []) if isinstance(w, str) and w.strip()][:8]
@@ -864,7 +894,7 @@ def talk(question):
     text = str(answer.get("text") or "")
     picks = [i for i in answer.get("mails", []) if isinstance(i, int) and 1 <= i <= len(pool)][:5]
     with lock:
-        turns.extend([("本人", question), ("側用人", text)])
+        (turns if started == talks[0] else aside).extend([("本人", question), ("側用人", text)])     # left meanwhile: not part of the new talk
     append("dialogue.tsv", "user", question)
     append("dialogue.tsv", "sobayonin", text)
     return {"text": text, "cards": [card(pool[i - 1]) for i in dict.fromkeys(picks)]}
@@ -935,6 +965,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.close_connection = True
                 raise ValueError("大きすぎるか、空です")
             asked = json.loads(self.rfile.read(size))
+            asking.job = str(asked.get("job") or "")[:60] or None
             if self.path == "/api/finish" and asked["id"] in mails:
                 append("finished.tsv", asked["id"])
                 with lock:
@@ -973,6 +1004,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.reply(200, see(asked["question"].strip(), asked["pictures"], asked["said"]))
             elif self.path == "/api/look" and asked["goal"].strip():
                 self.reply(200, look(asked["goal"].strip(), asked["picture"], asked["steps"]))
+            elif self.path == "/api/stop" and asking.job:
+                stop(asking.job)
+                self.reply(200, {})
+            elif self.path == "/api/out":
+                with lock:
+                    if turns:
+                        aside[:] = turns
+                    turns.clear()
+                    talks[0] += 1
+                self.reply(200, {})
+            elif self.path == "/api/undo":
+                with lock:
+                    turns[:0] = aside
+                    aside.clear()
+                self.reply(200, {})
             elif self.path == "/api/ask" and asked["text"].strip():
                 self.reply(200, talk(asked["text"].strip()))
             else:
@@ -980,6 +1026,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (KeyError, TypeError, AttributeError, ValueError) as e:
             self.reply(400, {"error": str(e)})
         except Exception as e:
+            if getattr(asking, "job", None) in stopped:
+                return self.reply(409, {"error": "止めました"})
             log("request failed: %r" % e)
             self.reply(500, {"error": str(e)})
 

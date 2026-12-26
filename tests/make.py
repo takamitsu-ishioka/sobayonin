@@ -31,6 +31,8 @@ def script(path, text): open(path, "w").write(text); os.chmod(path, 0o755)
 script(W + "/imc/imc_mail_list.sh", '#!/bin/bash\ncat "$(dirname "$0")/list.json"\n')
 open(W + "/ai.py", "w").write('''import sys, re, json
 t = sys.stdin.read(); open(sys.argv[1] + "/prompts", "a").write(t)
+if 'とても遅い' in t:
+    import subprocess; subprocess.run(['sleep', '7777'])
 parts = re.findall(r'<mail number="(\\d+)">(.*?)</mail>', t, re.S)
 if '安全だとは言い切らない' in t: open(sys.argv[1] + "/picture", "w").write(sys.argv[2]); open(sys.argv[1] + "/count", "w").write(str(len(sys.argv) - 2)); print(json.dumps({"text": "" if "空" in t.split("頼み: ")[1][:9] else "怪しい点は見つからない", "more": True}))
 elif '"final"' in t:

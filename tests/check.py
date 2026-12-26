@@ -33,6 +33,15 @@ same("guide: only known parts, three steps at most", g["tree"], {"ask": "q", "un
 same("guide: deadline found in the mail", g["deadline_found"], True)
 same("guide: a broken tree is refused", call("POST", "/api/guide", {"id": "html"})[0], 500)
 same("no guide for quarantined mail", call("POST", "/api/guide", {"id": "bad"})[0], 400)
+import base64
+def look(data, **more): return call("POST", "/api/look", dict({"goal": "解約したい", "steps": ["前の手"], "picture": base64.b64encode(data).decode()}, **more))
+status, body = look(b"\xff\xd8\xff" + b"x" * 200000)
+same("look: one step from one picture", (status, json.loads(body)), (200, {"kind": "do", "text": "「終了」を押してください", "where": "右", "avoid": "", "final": True}))
+same("look: the picture is not kept", os.path.exists(open(W + "/picture").read()), False)
+same("look: earlier steps are told", "- 前の手" in open(W + "/prompts").read(), True)
+same("look: not a picture", look(b"<svg>")[0], 400)
+same("look: no goal", look(b"\xff\xd8\xff", goal=" ")[0], 400)
+same("look: an answer of another shape is refused", look(b"\xff\xd8\xffBAD")[0], 500)
 def sent(): return open(W + "/out").read() if os.path.exists(W + "/out") else ""
 def post(path, **body): return call("POST", path, body)[0]
 d = json.loads(call("POST", "/api/draft", {"id": "ask", "wish": "空欄"})[1])
@@ -51,5 +60,5 @@ same("sent to the writer, as an answer", sent(), "Me <me@example.com>|kiyoshi@ex
 same("a failed sending is not repeated", (post("/api/send", id="html", text="はい"), post("/api/send", id="html", text="はい"), sent().count("saburo")), (500, 400, 1))
 same("finish", call("POST", "/api/finish", {"id": "ask"})[0], 200)
 same("finished is gone", [c["id"] for c in json.loads(call("GET", "/api/inbox")[1])["cards"]], ["html"])
-same("dialogue and drafts kept", len(open(W + "/state/dialogue.tsv").readlines()), 4)
+same("dialogue and drafts kept", len(open(W + "/state/dialogue.tsv").readlines()), 6)
 same("page never writes HTML", "innerHTML" in open(os.path.join(os.path.dirname(__file__), "..", "page.html")).read(), False)

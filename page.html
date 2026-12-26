@@ -110,9 +110,11 @@ const ICONS = {
   "閉じる": "M6 6l12 12 M18 6L6 18",
   "何をすればいい？": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7 M12 16.5v.3",
   "返信したい": "M10 5L4 11l6 6 M4 11h9c4 0 7 3 7 8",
+  "引用して返信したい": "M10 6H5v6h5V6v6c0 3-2 5-4 5 M19 6h-5v6h5V6v6c0 3-2 5-4 5",
   "片付いた": "M4 12.5l5.5 5.5L20 7",
   "画面を見て教えて": "M3 5h18v11H3z M9 20h6 M12 16v4",
   "送って": "M3 11L21 3l-7 18l-3-7z M11 14L21 3",
+  "整えて": "M12 3l2 6l6 2l-6 2l-2 6l-2-6l-6-2l6-2z M19 3v4 M17 5h4",
   "戻る": "M15 5l-7 7l7 7"
 };
 function label(b, text, icon = ICONS[text]) {
@@ -165,7 +167,14 @@ function card(c, finish) {
     row.append(s);
     const b = el("button", "", "返信したい");
     b.onclick = () => { row.hidden = true; answer(c, row, () => { row.hidden = false; b.focus(); }); };
-    row.append(b);
+    const q = el("button", "", "引用して返信したい");
+    q.onclick = async () => {
+      q.disabled = true;
+      try { const d = await api("/api/quote", {id: c.id}); label(q, "引用して返信したい"); row.hidden = true; answer(c, row, () => { row.hidden = false; q.focus(); }, d); }
+      catch (e) { label(q, "失敗: " + e.message); }
+      q.disabled = false;
+    };
+    row.append(b, q);
   }
   if (finish) {
     const b = el("button", "", "片付いた");
@@ -205,41 +214,57 @@ function walk(g, a, close, done) {
   node(a.tree);
 }
 // Answering is two frames: what to say, then the text to send. "戻る" and Escape go back one frame.
-function answer(c, row, close) {
+// <quoted>: start from the mail with ">" on every line, instead of asking what to say and letting the AI write.
+function answer(c, row, close, quoted) {
   let wish = "";
   const f = el("div", "reply"), note = el("div", "meta");
   note.setAttribute("aria-live", "polite");
   row.after(f);
   let back = null;
   f.onkeydown = e => { if (e.key === "Escape" && !e.isComposing && back) back(); };
-  function frame(label, value, lines, go, act) {
-    const l = el("label", "", label), t = el("textarea"), r = el("div", "row"), g = el("button", "go", go), b = el("button", "", "戻る");
+  // <acts>: the buttons, each {name, wait, run, done}. While one works, nothing else can be pressed.
+  function frame(label, value, lines, acts) {
+    const l = el("label", "", label), t = el("textarea"), r = el("div", "row"), b = el("button", "", "戻る");
     t.value = value; t.rows = lines; l.append(t); note.textContent = ""; note.className = "meta";
-    const leave = back; b.onclick = leave; r.append(g, b);
-    g.onclick = async () => {
-      const start = Date.now(), tick = () => { note.textContent = act.wait + " " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
-      g.disabled = b.disabled = t.disabled = true; back = null; note.className = "meta"; tick();
-      const timer = setInterval(tick, 1000);
-      try { const v = await act.run(t.value); clearInterval(timer); act.done(v); }
-      catch (e) { clearInterval(timer); note.className = "bad"; note.textContent = e.message; g.disabled = b.disabled = t.disabled = false; back = leave; }
-    };
-    f.replaceChildren(l, r, note); t.focus();
+    const leave = back; b.onclick = leave;
+    const all = [t, b], lock = on => all.forEach(x => { x.disabled = on; });
+    for (const [i, act] of acts.entries()) {
+      const g = el("button", i ? "" : "go", act.name);
+      g.onclick = async () => {
+        const start = Date.now(), tick = () => { note.textContent = act.wait + " " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+        lock(true); back = null; note.className = "meta"; tick();
+        const timer = setInterval(tick, 1000);
+        try { const v = await act.run(t.value); clearInterval(timer); act.done(v); }
+        catch (e) { clearInterval(timer); note.className = "bad"; note.textContent = e.message; lock(false); back = leave; }
+      };
+      all.push(g); r.append(g);
+    }
+    r.append(b); f.replaceChildren(l, r, note); t.focus();
     return l;
   }
+  const leave_all = () => { f.remove(); close(); };
   function first() {
-    back = () => { f.remove(); close(); };
-    const l = frame("何と返しますか？（短くてよい。空なら、おまかせ）", wish, 2, "文案を作って", {wait: "文案を書いています…",
-      run: v => { wish = v; return api("/api/draft", {id: c.id, wish: v}); }, done: second});
+    back = leave_all;
+    const l = frame("何と返しますか？（短くてよい。空なら、おまかせ）", wish, 2, [{name: "文案を作って", wait: "文案を書いています…",
+      run: v => { wish = v; return api("/api/draft", {id: c.id, wish: v}); }, done: second}]);
     l.querySelector("textarea").placeholder = "例: 詳細希望";
   }
   function second(d) {
-    back = first;
-    frame("よければ「送って」を押してください（直せます）", d.text, Math.min(18, d.text.split("\n").length + 3), "送って", {wait: "送っています…",
+    back = quoted ? leave_all : first;
+    const acts = [{name: "送って", wait: "送っています…",
       run: v => api("/api/send", {id: c.id, text: v}),
-      done: w => { f.replaceChildren(el("div", "ask", "送りました"), el("div", "meta", "宛先: " + w.to)); count(); }});
+      done: w => { f.replaceChildren(el("div", "ask", "送りました"), el("div", "meta", "宛先: " + w.to)); count(); }},
+      {name: "整えて", wait: "整えています…",
+      run: async v => ({...await api("/api/tidy", {id: c.id, text: v}), before: v}), done: second}];
+    if (d.before) acts.push({name: "整える前に戻したい", wait: "", run: async () => ({...d, text: d.before, before: "", said: ""}), done: second});
+    const l = frame(d.said ? "整えました。読んで、よければ「送って」を押してください（直せます）"
+      : quoted ? "引用の間に返事を書いて、「送って」を押してください（要らない行は消せます）" : "よければ「送って」を押してください（直せます）",
+      d.text, Math.min(18, d.text.split("\n").length + 3), acts);
+    note.textContent = d.said || "「TODO: 〜してください」と書いた行は、「整えて」を押すと、そのとおりに直して消します";
     f.prepend(el("div", "meta", "差出人: " + d.from), el("div", "meta", "宛先: " + d.to), el("div", "meta", "件名: " + d.subject));
+    if (quoted) { const t = l.querySelector("textarea"); t.setSelectionRange(0, 0); t.scrollTop = 0; }
   }
-  first();
+  quoted ? second(quoted) : first();
 }
 // Showing a screen: Chrome's own list of windows and tabs comes first, then what to do with the one chosen.
 // What was seen and said is kept in this page until "終わりにして", so each answer can use all of it.

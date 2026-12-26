@@ -12,7 +12,7 @@ class El {
   all(tag) { return this.kids.filter(k => k instanceof El).flatMap(k => [...(k.tag === tag ? [k] : []), ...k.all(tag)]); }
   querySelectorAll(c) { return this.all("button").filter(b => "." + b.className === c); }
   querySelector(tag) { return this.all(tag)[0]; }
-  setAttribute() {} select() {} focus() {} scrollIntoView() {}
+  setAttribute() {} select() {} setSelectionRange() {} focus() {} scrollIntoView() {}
 }
 El.prototype.cloneNode = function () { return new El(this.tag); };
 El.prototype.play = () => {}; let scene = 0;
@@ -39,7 +39,7 @@ global.fetch = async (path, o) => {
     : path === "/api/names" ? {} : path === "/api/rename" ? {names: body.id.startsWith("script:") ? {} : {[body.id]: body.name}, buttons: body.id.startsWith("script:") ? [{name: body.name, steps: ["記事にして", "Chrome で開いて"]}] : []}
     : path === "/api/buttons" ? [] : path === "/api/button_add" ? [body] : path === "/api/button_remove" ? [] : path === "/api/save" ? {name: "n.txt", folder: "Downloads", opened: body.show} : path === "/api/see" ? {text: "見つからない", more: body.pictures.length < 3} : path === "/api/look" ? {kind: "do", text: "「終了」を押してください", where: "右端", avoid: "", final: true}
     : path === "/api/guide" ? {tree: {ask: "使っていますか？", unsure: "画面を見る", yes: {do: ["入れる", "登録する"]}, no: {nothing: "対象外"}}, deadline: "3月", deadline_found: false}
-    : {from: "me", to: "you", subject: "Re: 件名", text: "下書き"};
+    : path === "/api/tidy" ? {from: "me", to: "you", subject: "Re: 件名", text: "整った", said: "直しました"} : {from: "me", to: "you", subject: "Re: 件名", text: "下書き"};
   return {ok: true, json: async () => answer};
 };
 new Function(fs.readFileSync(__dirname + "/../page.html", "utf8").match(/<script>([\s\S]*)<\/script>/)[1])();
@@ -64,8 +64,8 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
   assert(button(ids.tree, "側用人とは")); assert.equal(ids["title-about"].textContent, "側用人とは");
   navigator.mediaDevices.getDisplayMedia = async () => { throw new Error("cancelled"); };
   await button(ids.tree, "側用人に画面を見せる").onclick(); assert(ids.look.textContent.includes("何も選ばれませんでした")); assert.equal(shown(), "screen"); ids.tree.all("button")[0].onclick(); assert.equal(shown(), "message");
-  assert.deepEqual(one.all("button").map(b => b.textContent), ["原文を見せて", "何をすればいい？", "返信したい", "片付いた"]);
-  assert.equal(one.all("svg").length, 4, "every button on a card has an icon");
+  assert.deepEqual(one.all("button").map(b => b.textContent), ["原文を見せて", "何をすればいい？", "返信したい", "引用して返信したい", "片付いた"]);
+  assert.equal(one.all("svg").length, 5, "every button on a card has an icon");
   await button(one, "原文を見せて").onclick(); await button(one, "閉じる").onclick(); assert(button(one, "原文を見せて"));
   await button(two, "原文を見せて").onclick();
   await button(two, "何をすればいい？").onclick();
@@ -84,6 +84,11 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
   for (let i = 0; i < 3; i++) button(guide(), "戻る").onclick();
   assert(!guide(), "back from the first step closes");
   await button(one, "原文を見せて").onclick();
+  await button(one, "引用して返信したい").onclick(); assert.deepEqual(calls.at(-1), ["/api/quote", {id: "one"}]);
+  assert.equal(one.querySelector("textarea").value, "下書き"); one.querySelector("textarea").value = "TODO: 直す"; await button(one, "整えて").onclick();
+  assert.deepEqual(calls.at(-1), ["/api/tidy", {id: "one", text: "TODO: 直す"}]); assert.equal(one.querySelector("textarea").value, "整った"); assert(one.textContent.includes("直しました")); assert.equal(sends().length, 0);
+  await button(one, "整える前に戻したい").onclick(); assert.equal(one.querySelector("textarea").value, "TODO: 直す"); assert(!button(one, "整える前に戻したい"));
+  assert(button(one, "送って")); button(one, "戻る").onclick(); assert(!one.querySelector("textarea"), "back closes the quote");
   button(one, "返信したい").onclick();
   assert(place(one, "reply") > 0 && place(one, "reply") < text(one), "the answer box appears above the open mail text");
   one.querySelector("textarea").value = "詳細希望";

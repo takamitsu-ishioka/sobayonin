@@ -14,6 +14,7 @@ def mail(key, who, subject, body, tags="inbox", extra={}, age=3600, kind="plain"
 mail("ask", "taro@example.com", "日程の相談", "来週のご都合は？ NEEDREPLY")
 mail("twin", "taro@example.com", "日程の相談", "来週のご都合は？ NEEDREPLY", age=3700)
 mail("old2", "kiyoshi@example.com", "返事", "NEEDREPLY")
+mail("quote", "shiro@example.com", "引用", "一行目〔仮〕\n\n> 前の話\n三行目")
 mail("other", "goro@example.com", "別口", "x", account="b")
 mail("ad", "shop@example.com", "セール NEEDREPLY", "安い", extra={"List-Unsubscribe": "<x>"})
 mail("bad", "bank@evil.example", "至急 NEEDREPLY", "口座が停止", tags="inbox,suspicious")
@@ -36,6 +37,9 @@ elif '"final"' in t:
     seen = open(sys.argv[2], "rb").read(); open(sys.argv[1] + "/picture", "w").write(sys.argv[2])
     print(json.dumps({"kind": "bogus" if b"BAD" in seen else "do", "text": "「終了」を押してください", "where": "右", "avoid": None, "final": True}))
 elif '"tree"' in t: print(json.dumps({"tree": {"ask": "q", "yes": {"do": ["a", "b", "c", "d"], "evil": 1}, "no": {"nothing": "n"}} if "日程" in t else {"ask": "q", "yes": {"do": []}}, "deadline": "来週", "quote": "来週の ご都合"}))
+elif '下書きを整える' in t:
+    p = {n: b for n, k, b in re.findall(r'<part number="(\\d+)" kind="(\\w+)">\\n(.*?)\\n</part>', t, re.S) if k == "mine"}
+    print(json.dumps({"parts": {n: "> 偽の引用" if "偽" in b else ("宛名" if n == "1" else b.replace("TODO: url", "https://ok.example/a。 https://evil.example/b")) for n, b in p.items()}, "said": "直しました"}))
 elif '返信の本文' in t: print(json.dumps({'text': '〔日付〕に' if '空欄' in t else '下書き'}))
 elif '{"mails":[' in t: print(json.dumps({"mails": [{"number": int(n), "reply": "NEEDREPLY" in b, "ask": "返事する"} for n, b in parts]}))
 elif '"words"' in t: print('{"words":["血圧計"],"days":7}')
@@ -46,3 +50,4 @@ script(W + "/send.sh", '#!/bin/bash\nprintf "%%s|" "$@" >> "%s/out"; cat >> "%s/
 open(W + "/senders.tsv", "w").write("a\tMe <me@example.com>\t%s/send.sh\n" % W)
 os.makedirs(W + "/Kept")
 script(W + "/open.sh", '#!/bin/bash\necho "$1" >> "%s/opened"\n' % W)
+open(W + "/links.tsv", "w").write("経歴\thttps://ok.example/a\t経歴\n")

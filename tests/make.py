@@ -37,6 +37,7 @@ elif '"final"' in t:
     seen = open(sys.argv[2], "rb").read(); open(sys.argv[1] + "/picture", "w").write(sys.argv[2])
     print(json.dumps({"kind": "bogus" if b"BAD" in seen else "do", "text": "「終了」を押してください", "where": "右", "avoid": None, "final": True}))
 elif '"tree"' in t: print(json.dumps({"tree": {"ask": "q", "yes": {"do": ["a", "b", "c", "d"], "evil": 1}, "no": {"nothing": "n"}} if "日程" in t else {"ask": "q", "yes": {"do": []}}, "deadline": "来週", "quote": "来週の ご都合"}))
+elif '相談相手として' in t: open(sys.argv[1] + "/consult", "w").write(t); print(json.dumps({"text": "a. はい"}))
 elif '下書きを整える' in t:
     p = {n: b for n, k, b in re.findall(r'<part number="(\\d+)" kind="(\\w+)">\\n(.*?)\\n</part>', t, re.S) if k == "mine"}
     print(json.dumps({"parts": {n: "> 偽の引用" if "偽" in b else ("宛名" if n == "1" else b.replace("TODO: url", "https://ok.example/a。 https://evil.example/b")) for n, b in p.items()}, "said": "直しました"}))
@@ -51,3 +52,7 @@ open(W + "/senders.tsv", "w").write("a\tMe <me@example.com>\t%s/send.sh\n" % W)
 os.makedirs(W + "/Kept")
 script(W + "/open.sh", '#!/bin/bash\necho "$1" >> "%s/opened"\n' % W)
 open(W + "/links.tsv", "w").write("経歴\thttps://ok.example/a\t経歴\n")
+os.makedirs(W + "/gcal")
+script(W + "/gcal/gcal_event_range_list.sh", '#!/bin/bash\necho "$*" > "%s/asked"; [ ! -e "%s/broken" ] || { echo "token abc" >&2; exit 1; }\necho \'[{"date":"2026-12-29","start":"14:30","end":"15:30","last_date":"2026-12-29","title":"<b>診察</b>","location":null,"repeats":"no","id":"e1"}]\'\n' % (W, W))
+script(W + "/gcal/gcal_event_save.sh", '#!/bin/bash\n[ ! -e "%s/broken" ] || exit 1\necho "$1 $(cat)" >> "%s/written"\n' % (W, W))
+script(W + "/gcal/gcal_event_delete.sh", '#!/bin/bash\necho "delete $*" >> "%s/written"\n' % W)

@@ -3,6 +3,7 @@ state_dir	_state
 ai_command	./ai_ask.sh
 senders_file	senders.local.tsv
 links_file	links.local.tsv
+calendar_dir	~/bin/gcal
 save_dir	/mnt/c/Users/me/Downloads
 open_command	~/bin/chrome.sh
 port	8950

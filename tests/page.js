@@ -11,18 +11,21 @@ class El {
   remove() { if (this.parent) this.parent.kids = this.parent.kids.filter(k => k !== this); this.parent = null; }
   all(tag) { return this.kids.filter(k => k instanceof El).flatMap(k => [...(k.tag === tag ? [k] : []), ...k.all(tag)]); }
   querySelectorAll(c) { return this.all("button").filter(b => "." + b.className === c); }
-  querySelector(tag) { return this.all(tag)[0]; }
+  querySelector(tag) { return tag[0] === "." ? this.kids.flatMap(k => k instanceof El ? [k, ...["div"].flatMap(t => k.all(t))] : []).find(k => "." + k.className === tag) : this.all(tag)[0]; }
   setAttribute() {} select() {} setSelectionRange() {} focus() {} scrollIntoView() {}
 }
 El.prototype.cloneNode = function () { return new El(this.tag); };
 El.prototype.play = () => {}; let scene = 0;
 El.prototype.getContext = () => ({drawImage() {}, getImageData: () => ({data: Array(400).fill(scene)})}); El.prototype.toDataURL = () => "data:image/jpeg;base64,PIC";
 let onkey;
+const store = {}; Object.defineProperty(global, "localStorage", {configurable: true, value: new Proxy(store, {get: (o, k) => ({getItem: k => k in o ? o[k] : null, setItem: (k, v) => { o[k] = String(v); }, removeItem: k => { delete o[k]; }})[k] || o[k]})});
+let height = 0; global.scrollTo = (x, y) => { height = y; }; global.addEventListener = () => {};
 const ids = {}, calls = [];
 global.window = global;
 let stopped = 0, refuse = true, small = null;
 const track = {stop() { stopped++; }}, stream = {getTracks: () => [track], getVideoTracks: () => [track]};
 Object.defineProperty(global, "navigator", {value: {mediaDevices: {getDisplayMedia: async () => stream}}, configurable: true});
+global.DOMParser = class { parseFromString(t) { return {body: {textContent: t.replace(/<[^>]*>/g, "")}}; } };
 global.documentPictureInPicture = {requestWindow: async () => {
   if (refuse) { refuse = false; throw new Error("needs a press"); }
   return small = {document: {head: new El("head"), body: new El("body"), addEventListener() {}}, addEventListener(_, f) { this.gone = f; }, close() { this.gone(); }};
@@ -36,23 +39,43 @@ global.fetch = async (path, o) => {
   if (path === "/api/send" || path === "/api/finish") cards = cards.filter(c => c.id !== body.id);
   const answer = path === "/api/inbox" ? {state: "ready", cards, read: 2, suspicious: 0, latest: "2026-12-26T08:00:00+0900", seconds: 1}
     : path === "/api/ask" ? {text: "答え", cards: [mk("bad", {suspicious: true})]}
+    : path === "/api/consult" ? {text: "着替え"} : path === "/api/plan" ? {today: "2026-12-31", days: 30, events: [{date: "2026-12-30", start: "", end: "", last_date: "2027-01-02", title: "旅行", location: "", description: "<b>宿</b><br>朝食", reminders: "07:00", repeats: "yes", id: "t"}, {date: "2027-01-01", start: "08:00", end: "09:00", last_date: "2027-01-01", title: "空港", location: "成田", description: "長".repeat(61), reminders: "default", repeats: "no", id: "k"}]}
     : path === "/api/names" ? {} : path === "/api/rename" ? {names: body.id.startsWith("script:") ? {} : {[body.id]: body.name}, buttons: body.id.startsWith("script:") ? [{name: body.name, steps: ["記事にして", "Chrome で開いて"]}] : []}
     : path === "/api/buttons" ? [] : path === "/api/button_add" ? [body] : path === "/api/button_remove" ? [] : path === "/api/save" ? {name: "n.txt", folder: "Downloads", opened: body.show} : path === "/api/see" ? {text: "見つからない", more: body.pictures.length < 3} : path === "/api/look" ? {kind: "do", text: "「終了」を押してください", where: "右端", avoid: "", final: true}
     : path === "/api/guide" ? {tree: {ask: "使っていますか？", unsure: "画面を見る", yes: {do: ["入れる", "登録する"]}, no: {nothing: "対象外"}}, deadline: "3月", deadline_found: false}
     : path === "/api/tidy" ? {from: "me", to: "you", subject: "Re: 件名", text: "整った", said: "直しました"} : {from: "me", to: "you", subject: "Re: 件名", text: "下書き"};
   return {ok: true, json: async () => answer};
 };
-new Function(fs.readFileSync(__dirname + "/../page.html", "utf8").match(/<script>([\s\S]*)<\/script>/)[1])();
+const load = () => new Function(fs.readFileSync(__dirname + "/../page.html", "utf8").match(/<script>([\s\S]*)<\/script>/)[1])();
+load();
 const rest = () => new Promise(r => setTimeout(r, 20));
 const button = (box, name) => box.all("button").find(b => b.textContent === name);
 const sends = () => calls.filter(c => c[0] === "/api/send");
 (async () => {
   await rest();
   const [one, two] = ids.cards.all("article");
-  const shown = () => ["message", "screen", "about"].filter(i => !ids["pane-" + i].hidden).join();
-  assert.equal(shown(), "message"); assert.equal(ids.tree.textContent, "メッセージ2画面▾側用人に画面を見せるあなたが作ったスクリプト意見・質問▾作者へJibunDev SNSAbout 側用人");
-  assert.equal(ids.tree.all("svg").length, 16, "every entry has an icon and a pen");
+  const shown = () => ["message", "plan", "screen", "about"].filter(i => !ids["pane-" + i].hidden).join();
+  assert.equal(shown(), "message"); assert.equal(ids.tree.textContent, "メッセージ2予定画面▾側用人に画面を見せるあなたが作ったスクリプト意見・質問▾作者へJibunDev SNSAbout 側用人");
+  assert.equal(ids.tree.all("svg").length, 18, "every entry has an icon and a pen");
   button(ids.tree, "画面▾").onclick(); assert(ids.tree.textContent.includes("画面▸意見")); button(ids.tree, "画面▸").onclick(); assert(button(ids.tree, "側用人に画面を見せる"));
+  button(ids.tree, "予定").onclick(); assert.equal(shown(), "plan"); await rest();
+  const trio = "詳しく見たい直したい消したいAI と相談";
+  assert.equal(ids.plan.textContent, "Google カレンダーの、今日から 30 日分です今日 12/31（木）この日に足したい終日旅行メモ: 宿 朝食12/30（水） から 1/2（土） まで" + trio + "明日 1/1（金）この日に足したい08:00–09:00空港場所: 成田メモ: " + "長".repeat(60) + "…" + trio);
+  const put = ids["pane-plan"]; put.append(document.getElementById("plan-new"), ids.plan);
+  button(ids.plan, "詳しく見たい").onclick(); assert(ids.plan.textContent.includes("知らせ: 7 時間前（終日なら、前の日の 17:00）くり返し: あり")); button(ids.plan, "閉じる").onclick();
+  button(ids.plan, "直したい").onclick(); assert.equal(put.querySelector("textarea").value, "宿\n朝食"); button(ids.plan, "戻る").onclick();
+  button(ids.plan, "消したい").onclick(); assert(ids.plan.textContent.includes("この 1 回だけ")); assert(!calls.some(c => c[0] === "/api/plan_delete"), "asks first");
+  await button(ids.plan, "消して").onclick(); assert(calls.some(c => c[0] === "/api/plan_delete" && c[1].id === "t")); assert(ids.plan.textContent.startsWith("12/30（水）の「旅行」を消しました。"));
+  button(ids.plan, "直したい").onclick(); const boxes = () => put.all("input"); assert.deepEqual(boxes().map(i => i.value), ["旅行", "2026-12-30", "", "", "2027-01-02", ""]);
+  const reads = () => calls.filter(c => c[0] === "/api/plan").length, r0 = reads(); ids.tree.all("button")[0].onclick(); button(ids.tree, "予定").onclick(); assert.equal(reads(), r0, "a form being filled in survives"); boxes()[5].value = "箱根";
+  await button(ids.plan, "これに直して").onclick(); assert.deepEqual(calls.at(-2), ["/api/plan_save", {id: "t", event: {title: "旅行", date: "2026-12-30", start: "", end: "", last_date: "2027-01-02", location: "箱根", description: "<b>宿</b><br>朝食"}}]);
+  const talk = async q => { ids.plan.querySelector("textarea").value = q; await button(ids.plan, "聞いて").onclick(); };
+  button(ids.plan, "AI と相談").onclick(); const c0 = calls.length; await talk(" "); assert.equal(calls.length, c0, "nothing is told before a question");
+  await talk("準備は？"); assert(ids.plan.textContent.includes("準備は？着替え")); button(ids.plan, "閉じる").onclick(); button(ids.plan, "AI と相談").onclick(); assert(ids.plan.textContent.includes("着替え"), "closing does not forget");
+  await talk("ほかは？"); assert.deepEqual(calls.at(-1)[1], {kind: "event", id: "t", question: "ほかは？", said: calls.at(-1)[1].said}); assert.equal(calls.at(-1)[1].said[0][0], "準備は？"); button(ids.plan, "閉じる").onclick();
+  ids["plan-add"].onclick(); assert.equal(boxes()[1].value, "2026-12-31"); boxes()[0].value = "買い物"; await button(put, "足して").onclick();
+  assert.equal(calls.at(-2)[1].id, ""); assert.equal(calls.at(-2)[1].event.reminder, "none"); assert(ids.plan.textContent.startsWith("12/31（木）の「買い物」を足しました。")); assert.equal(ids["plan-add"].hidden, false);
+  ids.tree.all("button")[0].onclick();
   const opened = []; window.open = (...a) => opened.push(a.join()); button(ids.tree, "作者へ").onclick(); button(ids.tree, "JibunDev SNS").onclick();
   assert.deepEqual(opened, ["https://jibundev.starship.jp/author.html,_blank,noopener", "https://github.com/takamitsu-ishioka/jibundev/discussions,_blank,noopener"]); assert.equal(shown(), "message");
   button(ids.tree, "About 側用人").onclick(); assert.equal(shown(), "about");
@@ -64,8 +87,8 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
   assert(button(ids.tree, "側用人とは")); assert.equal(ids["title-about"].textContent, "側用人とは");
   navigator.mediaDevices.getDisplayMedia = async () => { throw new Error("cancelled"); };
   await button(ids.tree, "側用人に画面を見せる").onclick(); assert(ids.look.textContent.includes("何も選ばれませんでした")); assert.equal(shown(), "screen"); ids.tree.all("button")[0].onclick(); assert.equal(shown(), "message");
-  assert.deepEqual(one.all("button").map(b => b.textContent), ["原文を見せて", "何をすればいい？", "返信したい", "引用して返信したい", "片付いた"]);
-  assert.equal(one.all("svg").length, 5, "every button on a card has an icon");
+  assert.deepEqual(one.all("button").map(b => b.textContent), ["原文を見せて", "何をすればいい？", "返信したい", "引用して返信したい", "AI と相談", "片付いた"]);
+  assert.equal(one.all("svg").length, 6, "every button on a card has an icon");
   await button(one, "原文を見せて").onclick(); await button(one, "閉じる").onclick(); assert(button(one, "原文を見せて"));
   await button(two, "原文を見せて").onclick();
   await button(two, "何をすればいい？").onclick();
@@ -168,5 +191,30 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
   button(win2, "終わりにして").onclick(); assert.equal(stopped, 2); assert(button(ids.look, "窓の一覧を出して"));
   ids.text.value = "怪しいのは？"; await ids.form.onsubmit({preventDefault() {}});
   assert(ids.talk.textContent.includes("詐欺の疑い")); assert(!button(ids.talk, "何をすればいい？")); assert(!button(ids.talk, "返信したい"), "no reply button on quarantined mail");
+  // Reload: a new page, the same browser. What was open and half-written comes back; what was closed does not.
+  const reload = async () => { for (const k of Object.keys(ids)) delete ids[k]; load(); await rest(); await rest(); };
+  const type = (box, words) => { box.value = words; box.oninput(); };
+  cards = [mk("m1"), mk("m2"), mk("m3")]; for (const k of Object.keys(store)) delete store[k]; await reload();
+  assert.equal(shown(), "message"); assert(!ids.cards.querySelector("textarea"));
+  const nth = i => ids.cards.all("article")[i];
+  button(nth(0), "返信したい").onclick(); type(nth(0).querySelector("textarea"), "詳細希望"); await button(nth(0), "文案を作って").onclick(); type(nth(0).querySelector("textarea"), "書きかけ");
+  await button(nth(1), "何をすればいい？").onclick(); button(nth(1), "はい").onclick(); button(nth(1), "できた").onclick();
+  await button(nth(2), "原文を見せて").onclick(); button(nth(2), "AI と相談").onclick(); type(nth(2).querySelector("textarea"), "一つ目"); await button(nth(2), "聞いて").onclick(); type(nth(2).querySelector("textarea"), "途中");
+  type(ids.text, "聞きかけ"); store["s:scroll"] = JSON.stringify({v: 77, at: Date.now()}); store["s:old"] = JSON.stringify({v: 1, at: 0});
+  await reload();
+  assert.equal(nth(0).querySelector("textarea").value, "書きかけ"); assert(nth(0).textContent.includes("宛先: you")); button(nth(0), "戻る").onclick(); assert.equal(nth(0).querySelector("textarea").value, "詳細希望");
+  assert(nth(1).textContent.includes("登録する")); button(nth(1), "戻る").onclick(); assert(nth(1).textContent.includes("入れる"), "back still goes one step");
+  assert(nth(2).querySelector("pre")); assert(nth(2).textContent.includes("一つ目着替え")); assert.equal(nth(2).querySelector("textarea").value, "途中");
+  assert.equal(ids.text.value, "聞きかけ"); assert.equal(height, 77); assert(!("s:old" in store), "old notes are dropped");
+  await ids.form.onsubmit({preventDefault() {}}); button(ids.tree, "予定").onclick(); await rest();
+  button(ids.plan, "直したい").onclick(); ids.plan.all("input")[0].value = "旅"; ids.plan.all("div").find(d => d.className === "fields").oninput();
+  ids["plan-add"].onclick(); const made = document.getElementById("plan-new"); made.all("input")[0].value = "会"; made.all("div").find(d => d.className === "fields").oninput();
+  await reload();
+  assert.equal(shown(), "plan"); assert.equal(ids.plan.all("input")[0].value, "旅"); assert.equal(ids["plan-new"].all("input")[0].value, "会"); assert(ids.talk.textContent.includes("聞きかけ答え")); assert.equal(ids.text.value, "");
+  button(ids.plan, "戻る").onclick(); button(ids["plan-new"], "戻る").onclick();
+  const adds = () => ids.plan.all("button").filter(b => b.textContent === "この日に足したい"), only = () => ids.plan.all("input");
+  adds()[1].onclick(); assert.equal(only()[1].value, "2027-01-01", "the day is filled in"); only()[0].value = "有給"; ids.plan.all("div").find(d => d.className === "fields").oninput();
+  await reload(); assert.equal(only()[0].value, "有給"); assert.equal(only()[1].value, "2027-01-01"); await button(ids.plan, "足して").onclick();
+  assert.equal(calls.at(-2)[1].id, ""); assert.equal(calls.at(-2)[1].event.date, "2027-01-01"); assert(ids.plan.textContent.startsWith("1/1（金）の「有給」を足しました。")); assert.equal(only().length, 0); await reload(); assert(!ids.plan.all("input").length); assert(!document.getElementById("plan-new").all("input").length, "closed stays closed");
   console.log("ok   page: write, go back, fix, fail, send");
 })().catch(e => { console.log("FAIL page: " + e.message); process.exit(1); });

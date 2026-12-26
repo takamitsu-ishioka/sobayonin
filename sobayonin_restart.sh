@@ -15,13 +15,13 @@ usage() {
 [ -f "$1" ] || usage "No such file: $1 (copy settings.local.tsv.template)"
 settings="$(readlink -f "$1")"
 arguments=()
-for name in imc_dir state_dir ai_command senders_file links_file save_dir open_command port; do
+for name in imc_dir state_dir ai_command senders_file links_file calendar_dir save_dir open_command port; do
   value="$(awk -F'\t' -v name="$name" '$1 == name {print $2; exit}' "$settings")"
   [ -n "$value" ] || usage "No $name in $1"
   arguments+=("${value/#\~/$HOME}")
 done
 cd "$HERE"
-port="${arguments[7]}"; state="${arguments[1]}"
+port="${arguments[8]}"; state="${arguments[1]}"
 mkdir -p "$state"; chmod 700 "$state"
 
 # Only a process that runs this very serve.py on this very port is ours to stop.

@@ -82,6 +82,32 @@ same("rename: an entry", made("/api/rename", id="screen", name="窓")[1]["names"
 same("rename: read back", json.loads(call("GET", "/api/names")[1]), {"screen": "窓"})
 same("rename: empty brings the first name back", made("/api/rename", id="screen", name="")[1]["names"], {})
 same("button: removed", made("/api/button_remove", name=odd), (200, []))
+status, body = call("GET", "/api/plan"); v = json.loads(body)
+same("plan: read as it is", (status, v["events"]), (200, [{"date": "2026-12-29", "start": "14:30", "end": "15:30", "last_date": "2026-12-29", "title": "<b>診察</b>", "location": "", "description": "", "reminders": "", "repeats": "no", "id": "e1"}]))
+same("plan: asked from today", open(W + "/asked").read(), v["today"] + " 30 json\n")
+def keep(event_id, **more):
+    event = {"title": "<b>診察</b>", "date": "2026-12-29", "last_date": "", "start": "14:30", "end": "15:30", "location": "", "description": "", **({} if event_id else {"reminder": "none"}), **more}
+    status, body = call("POST", "/api/plan_save", {"id": event_id, "event": event}); return status
+def written(): return [(l.split(" ", 1)[0], json.loads(l.split(" ", 1)[1])) for l in open(W + "/written")] if os.path.exists(W + "/written") else []
+same("plan: bad input is not written", ([keep("", title=" "), keep("", date=""), keep("", start=""), keep("", end="14:00"), keep("", last_date="2026-12-28"), keep("zz"), keep("e1", reminder="none"), keep("e1", id="x")], written()), ([400] * 8, []))
+same("plan: nothing changed, nothing written", (keep("e1"), written()), (200, []))
+same("plan: only what differs is written", (keep("e1", location="2 階"), keep("e1", start="", end=""), keep("", title="旅行", end="00:00"), written()), (200, 200, 200,
+     [("e1", {"location": "2 階"}), ("e1", {"date": "2026-12-29", "last_date": "2026-12-29", "start": "", "end": ""}),
+      ("NEW", {"title": "旅行", "date": "2026-12-29", "last_date": "2026-12-29", "start": "14:30", "end": "00:00", "location": "", "description": "", "reminder": "none"})]))
+def consult(kind, item, question="どう？", said=[]):
+    status, body = call("POST", "/api/consult", {"kind": kind, "id": item, "question": question, "said": said}); return status, json.loads(body).get("text")
+def told(): return open(W + "/consult").read()
+same("consult: events are not told to the AI before", "診察" in open(W + "/prompts").read(), False)
+same("consult: an event, with what was said", (consult("event", "e1", said=[["前の問い", "前の答え"]]), all(t in told() for t in ("<b>診察</b>", "14:30", "前の問い", "前の答え"))), ((200, "a. はい"), True))
+same("consult: a mail", (consult("mail", "ask"), "来週のご都合" in told(), "隔離されている" in told()), ((200, "a. はい"), True, False))
+same("consult: quarantined mail is called so", (consult("mail", "bad")[0], "隔離されている" in told()), (200, True))
+same("consult: codes stay here", (consult("mail", "code")[0], "123456" in told() or "987654" in told()), (200, False))
+same("consult: nothing asked, unknown item or kind", (consult("event", "e1", " ")[0], consult("event", "zz")[0], consult("mail", "zz")[0], consult("x", "e1")[0]), (400,) * 4)
+same("plan: other site cannot write", (call("POST", "/api/plan_delete", {"id": "e1"}, Origin="http://evil.example")[0], len(written())), (403, 3))
+open(W + "/broken", "w").close()
+same("plan: a failed writing is told", keep("e1", location="3 階") >= 400, True)
+same("plan: a failure tells no details", (lambda r: (r[0], "abc" in str(r[1])))(call("GET", "/api/plan")), (500, False))
+same("plan: removed once, and kept on record", (call("POST", "/api/plan_delete", {"id": "e1"})[0], call("POST", "/api/plan_delete", {"id": "e1"})[0], open(W + "/written").read().count("delete e1\n"), "診察" in open(W + "/state/calendar.tsv").readlines()[-1]), (200, 400, 1, True))
 def sent(): return open(W + "/out").read() if os.path.exists(W + "/out") else ""
 def post(path, **body): return call("POST", path, body)[0]
 d = json.loads(call("POST", "/api/draft", {"id": "ask", "wish": "空欄"})[1])
@@ -111,5 +137,5 @@ same("quote: sent with the answer, though the quote has a blank in it", (post("/
 same("a failed sending is not repeated", (post("/api/send", id="html", text="はい"), post("/api/send", id="html", text="はい"), sent().count("saburo")), (500, 400, 1))
 same("finish", call("POST", "/api/finish", {"id": "ask"})[0], 200)
 same("finished is gone", [c["id"] for c in json.loads(call("GET", "/api/inbox")[1])["cards"]], ["html"])
-same("dialogue and drafts kept", len(open(W + "/state/dialogue.tsv").readlines()), 16)
+same("dialogue and drafts kept", len(open(W + "/state/dialogue.tsv").readlines()), 24)
 same("page never writes HTML", "innerHTML" in open(os.path.join(os.path.dirname(__file__), "..", "page.html")).read(), False)

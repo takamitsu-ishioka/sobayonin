@@ -9,13 +9,20 @@
 @media(prefers-color-scheme:dark){:root{--bg:#161b19;--card:#212826;--ink:#e8ebe6;--dim:#9aa59f;--line:#36403c;--main:#7cc3a9;--red:#e58a7b}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif}
-nav{position:fixed;left:0;top:0;bottom:0;width:290px;padding:24px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+nav{position:fixed;left:0;top:0;bottom:0;width:290px;padding:24px 12px;border-right:1px solid var(--line);overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 nav .name{padding:0 12px}
-nav button{display:flex;align-items:center;width:100%;border-color:transparent;padding:10px 12px;font-size:16px;text-align:left}
-nav svg{flex:none}
-nav button[aria-current=true]{background:var(--card);border-color:var(--line);font-weight:700}
-nav button.own{padding-left:38px;font-size:15px}
-nav .count{margin-left:auto;color:var(--main);font-weight:700}
+.node{display:flex;align-items:center;margin:2px 0;border:1px solid transparent;border-radius:8px}
+.node.now{background:var(--card);border-color:var(--line);font-weight:700}
+.node button{border-color:transparent;padding:8px}
+.node .to{flex:1;min-width:0;display:flex;align-items:center;font-size:16px;font-weight:inherit;text-align:left;overflow-wrap:anywhere}
+.node svg{flex:none}
+.node .pen{color:var(--dim);opacity:.45;padding:8px 6px}
+.node .pen svg{width:15px;height:15px;margin:0}
+.node:hover .pen,.node .pen:focus-visible{opacity:1}
+.node input{flex:1;min-width:0;font:inherit;font-size:16px;padding:6px 10px;border-radius:8px;border:1px solid var(--main);background:var(--card);color:var(--ink)}
+.kids{padding-left:20px}
+nav .bad{font-size:14px;padding:0 12px}
+nav .count{margin-left:auto;padding-left:8px;color:var(--main);font-weight:700}
 main{margin-left:290px;padding:24px 28px 130px}
 main section{max-width:860px}
 section[hidden]{display:none}
@@ -60,14 +67,13 @@ textarea{flex:1;min-width:0;font:inherit;padding:10px 14px;border-radius:10px;bo
 form button{background:var(--main);color:var(--bg);border:0;padding:0 22px}
 form button:disabled{opacity:.5}
 @media(max-width:860px){
-nav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line)}
-nav .name{margin:0;padding:0 6px 0 0} nav button,nav button.own{width:auto;gap:4px;padding:8px 10px}
+nav{position:static;width:auto;padding:14px;border-right:0;border-bottom:1px solid var(--line)}
 main{margin-left:0;padding:18px 16px 130px} form{left:0;padding:12px 16px}
 }
 </style>
 </head>
 <body>
-<nav id="nav" aria-label="大区分"><p class="name">側用人</p></nav>
+<nav aria-label="大区分"><p class="name">側用人</p><div id="tree"></div></nav>
 <main>
 <section id="pane-message">
 <h1 id="head">メールを読んでいます</h1>
@@ -80,8 +86,18 @@ main{margin-left:0;padding:18px 16px 130px} form{left:0;padding:12px 16px}
 </div></form>
 </section>
 <section id="pane-screen" hidden>
-<h1>側用人に画面を見せる</h1>
+<h1 id="title-look"></h1>
 <div id="look"></div>
+</section>
+<section id="pane-about" hidden>
+<h1 id="title-about"></h1>
+<p>側用人は、あなたの代わりに読み、下書きし、次の一歩を 1 つだけ示します。押すのも、決めるのも、あなたです。</p>
+<div class="card"><div class="ask">AI に渡るもの</div>
+メールの一部と、あなたが見せた画面は、AI（Anthropic）に渡ります。画面が渡るのは、あなたが用件を選んだときだけです。</div>
+<div class="card"><div class="ask">側用人がしないこと</div>
+メールを消しません。あなたが「送って」を押すまで、返信を送りません。画面の中のボタンを押しません。</div>
+<div class="card"><div class="ask">この PC に残るもの</div>
+話した言葉、送った返信、あなたが作ったスクリプトを残します。見せた画面の絵は残しません。</div>
 </section>
 </main>
 <script>
@@ -90,8 +106,6 @@ main{margin-left:0;padding:18px 16px 130px} form{left:0;padding:12px 16px}
 const $ = id => document.getElementById(id);
 // Line icons, 24 x 24. A button gets one when its label is listed here.
 const ICONS = {
-  "メッセージ": "M3 6h18v12H3z M3 7l9 7l9-7",
-  "側用人に画面を見せる": "M3 5h18v11H3z M9 20h6 M12 16v4",
   "原文を見せて": "M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6",
   "閉じる": "M6 6l12 12 M18 6L6 18",
   "何をすればいい？": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7 M12 16.5v.3",
@@ -101,11 +115,11 @@ const ICONS = {
   "送って": "M3 11L21 3l-7 18l-3-7z M11 14L21 3",
   "戻る": "M15 5l-7 7l7 7"
 };
-function label(b, text) {
+function label(b, text, icon = ICONS[text]) {
   b.replaceChildren();
-  if (ICONS[text]) {
+  if (icon) {
     const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
-    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", ICONS[text]);
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", icon);
     svg.append(path); b.append(svg);
   }
   b.append(el("span", "", text));
@@ -236,24 +250,22 @@ const WISHES = ["これは何？", "怪しくない？", "日本語にして"];
 const SCROLL = "スクロールして見せる";      // as a step of a button: gather a long page first
 let own = [];                              // the buttons the user made: {name, steps}
 function own_buttons(list) {
-  own = list;
-  for (const b of $("nav").querySelectorAll(".own")) b.remove();
-  $("nav").append(...own.map(o => { const b = el("button", "own", o.name); b.onclick = () => ask_screen("", o.steps); return b; }));
+  own = list; draw();
   if (!stop_showing) look_button();
 }
 function look_button(message) {
   const r = el("div", "row"), b = el("button", "", "窓の一覧を出して");
   b.onclick = () => ask_screen(""); r.append(b);
   $("look").replaceChildren(el("div", "meta", message || ""), r, ...own.map(o => {
-    const c = el("div", "card"), line = el("div", "row"), run = el("button", "", o.name), drop = el("button", "", "このボタンを消したい");
-    run.onclick = () => ask_screen("", o.steps);
+    const c = el("div", "card"), line = el("div", "row"), run = el("button", "", o.name), drop = el("button", "", "このスクリプトを消したい");
+    run.onclick = () => ask_screen("", o.steps, "script:" + o.name);
     drop.onclick = async () => { drop.disabled = true; try { own_buttons(await api("/api/button_remove", {name: o.name})); } catch (e) { drop.disabled = false; label(drop, "失敗。もう一度押す"); } };
     line.append(run, drop); c.append(el("div", "meta", o.steps.join(" → ")), line); return c;
   }));
 }
-async function ask_screen(goal, steps) {
+async function ask_screen(goal, steps, node = "look") {
   if (stop_showing) stop_showing("");
-  pick("screen"); $("look").replaceChildren(el("div", "meta", "一覧から、見せたいものを 1 つ選んでください"));
+  pick(node); $("look").replaceChildren(el("div", "meta", "一覧から、見せたいものを 1 つ選んでください"));
   let stream;
   try {
     const how = {video: {displaySurface: "window"}, audio: false};
@@ -370,8 +382,9 @@ async function show_panel(goal, stream, steps) {
     box.append(el("div", "", "今の手順をボタンにしますか？"), row(button("ボタンにしたい", () => {
       const steps_first = value => write("この手順をボタンにします。1 行に 1 つです（直せます）", "", steps => {
         write("ボタンの名前は？", "例: note の記事にして開く", async name => {
+          closed.delete("screen");
           own_buttons(await api("/api/button_add", {name, steps: steps.split("\n")}));
-          frame(el("div", "big", "ボタンを作りました"), el("div", "meta", "左の列に「" + name + "」があります。次からは、押して窓を選ぶだけです"), row(button("戻る", choices)));
+          frame(el("div", "big", "ボタンを作りました"), el("div", "meta", "左の列の「" + name_of("scripts") + "」に「" + name + "」があります。次からは、押して窓を選ぶだけです"), row(button("戻る", choices)));
         }, {back: () => steps_first(steps)});
       }, {value, many: true, back});
       steps_first(did.join("\n"));
@@ -437,14 +450,77 @@ async function show_panel(goal, stream, steps) {
   }
   video.play();
 }
-// The left column: one kind of work each. Changing it hides the other pane but keeps what was going on there.
-const KINDS = [["メッセージ", "message"], ["側用人に画面を見せる", "screen"]], tabs = {}, waiting = el("span", "count");
-for (const [name, id] of KINDS) {
-  tabs[id] = el("button", "", name); tabs[id].onclick = () => id === "screen" && !stop_showing ? ask_screen("") : pick(id); $("nav").append(tabs[id]);
+// The left column. An entry with <kids> at the top opens and closes; every entry has an icon and can be renamed.
+const TREE = [
+  {id: "message", name: "メッセージ", icon: "M3 6h18v12H3z M3 7l9 7l9-7"},
+  {id: "screen", name: "画面", icon: "M3 5h18v11H3z M9 20h6 M12 16v4", kids: [
+    {id: "look", name: "側用人に画面を見せる", icon: "M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7 M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6"},
+    {id: "scripts", name: "あなたが作ったスクリプト", icon: "M3 6h6l2 2h10v11H3z", kids: []}]},
+  {id: "voice", name: "意見・質問", icon: "M4 5h16v11H11l-5 4v-4H4z", kids: [
+    {id: "author", name: "作者へ", icon: "M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M4 21c0-4 3.5-6 8-6s8 2 8 6", url: "https://jibundev.starship.jp/author.html"},
+    {id: "sns", name: "JibunDev SNS", icon: "M8 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M2 19c0-3.5 2.5-5 6-5s6 1.5 6 5 M16 5a3 3 0 0 1 0 6 M17 14c3 .3 5 2 5 5", url: "https://github.com/takamitsu-ishioka/jibundev/discussions"}]},
+  {id: "about", name: "About 側用人", icon: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 11v6 M12 7v.3"}
+];
+const RUN = "M7 4l12 8l-12 8z", PEN = "M4 20l1-5L16 4l4 4L9 19z", PANES = ["message", "screen", "about"];
+const pane_of = id => id === "message" || id === "about" ? id : "screen";
+const waiting = el("span", "count"), rows_of = {}, closed = new Set();
+let given = {}, now = "message";             // names the user gave, by id; the entry in use
+try { for (const id of JSON.parse(localStorage.getItem("closed")) || []) closed.add(id); } catch (e) {}
+const every = (list = TREE) => list.flatMap(n => [n, ...every(n.kids || [])]);
+const name_of = id => given[id] || every().find(n => n.id === id).name;
+function draw() {
+  TREE[1].kids[1].kids = own.map(o => ({id: "script:" + o.name, name: o.name, icon: RUN, steps: o.steps}));
+  $("tree").replaceChildren(...TREE.map(n => node(n, true)));
+  for (const id of ["look", "about"]) $("title-" + id).textContent = name_of(id);
 }
-tabs.message.append(waiting);
+function node(n, top) {
+  const box = el("div"), line = el("div", n.id === now ? "node now" : "node"), to = el("button", "to"), pen = el("button", "pen");
+  label(to, name_of(n.id), n.icon); label(pen, "", PEN); pen.title = "名前を変えたい";
+  pen.setAttribute("aria-label", name_of(n.id) + "の名前を変えたい");
+  if (n.id === now) to.setAttribute("aria-current", "true");
+  if (n.id === "message") to.append(waiting);
+  if (n.url) to.title = "新しいタブで開きます";
+  const folds = top && n.kids, open = !folds || !closed.has(n.id);
+  if (folds) { to.append(el("span", "count", open ? "▾" : "▸")); to.setAttribute("aria-expanded", String(open)); }
+  to.onclick = () => folds ? fold(n.id) : n.url ? window.open(n.url, "_blank", "noopener")
+    : n.steps ? ask_screen("", n.steps, n.id) : n.id === "look" && !stop_showing ? ask_screen("") : pick(n.id);
+  pen.onclick = () => rename(n, line);
+  rows_of[n.id] = to; line.append(to, pen); box.append(line);
+  if (n.kids && open) { const kids = el("div", "kids"); kids.append(...n.kids.map(k => node(k, false))); box.append(kids); }
+  return box;
+}
+function fold(id) {
+  closed.has(id) ? closed.delete(id) : closed.add(id);
+  try { localStorage.setItem("closed", JSON.stringify([...closed])); } catch (e) {}
+  draw(); rows_of[id].focus();
+}
+// Enter or leaving the box keeps the new name, Escape does not. An empty name brings the first one back.
+function rename(n, line) {
+  const box = el("input"), note = el("div", "bad"), before = name_of(n.id);
+  let busy = false;
+  const back = () => { busy = true; draw(); rows_of[n.id].focus(); };
+  const keep = async () => {
+    if (busy) return;
+    if (box.value.trim() === before) return back();
+    busy = true;
+    try {
+      const r = await api("/api/rename", {id: n.id, name: box.value});
+      if (now === n.id && n.steps) now = "script:" + box.value.trim().split(/\s+/).join(" ");
+      given = r.names; own_buttons(r.buttons);
+    } catch (e) { busy = false; note.textContent = e.message; }
+  };
+  box.value = before; box.maxLength = 40; box.setAttribute("aria-label", "新しい名前");
+  box.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === "Enter") { e.preventDefault(); return keep(); }
+    if (e.key === "Escape") back();
+  };
+  box.onblur = keep;
+  line.replaceChildren(box); line.after(note); box.focus(); box.select();
+}
 function pick(chosen) {
-  for (const [, id] of KINDS) { $("pane-" + id).hidden = id !== chosen; tabs[id].setAttribute("aria-current", String(id === chosen)); }
+  now = chosen; draw();
+  for (const id of PANES) $("pane-" + id).hidden = id !== pane_of(chosen);
 }
 function head(v) {
   waiting.textContent = v.cards.length ? String(v.cards.length) : "";
@@ -495,6 +571,7 @@ document.addEventListener("keydown", type_example);
 pick("message");
 look_button();
 api("/api/buttons").then(own_buttons, () => {});
+api("/api/names").then(names => { given = names; draw(); }, () => {});
 inbox();
 </script>
 </body>

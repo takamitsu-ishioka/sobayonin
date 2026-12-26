@@ -12,7 +12,7 @@ class El {
   all(tag) { return this.kids.filter(k => k instanceof El).flatMap(k => [...(k.tag === tag ? [k] : []), ...k.all(tag)]); }
   querySelectorAll(c) { return this.all("button").filter(b => "." + b.className === c); }
   querySelector(tag) { return this.all(tag)[0]; }
-  setAttribute() {} focus() {} scrollIntoView() {}
+  setAttribute() {} select() {} focus() {} scrollIntoView() {}
 }
 El.prototype.cloneNode = function () { return new El(this.tag); };
 El.prototype.play = () => {}; let scene = 0;
@@ -36,6 +36,7 @@ global.fetch = async (path, o) => {
   if (path === "/api/send" || path === "/api/finish") cards = cards.filter(c => c.id !== body.id);
   const answer = path === "/api/inbox" ? {state: "ready", cards, read: 2, suspicious: 0, latest: "2026-12-26T08:00:00+0900", seconds: 1}
     : path === "/api/ask" ? {text: "答え", cards: [mk("bad", {suspicious: true})]}
+    : path === "/api/names" ? {} : path === "/api/rename" ? {names: body.id.startsWith("script:") ? {} : {[body.id]: body.name}, buttons: body.id.startsWith("script:") ? [{name: body.name, steps: ["記事にして", "Chrome で開いて"]}] : []}
     : path === "/api/buttons" ? [] : path === "/api/button_add" ? [body] : path === "/api/button_remove" ? [] : path === "/api/save" ? {name: "n.txt", folder: "Downloads", opened: body.show} : path === "/api/see" ? {text: "見つからない", more: body.pictures.length < 3} : path === "/api/look" ? {kind: "do", text: "「終了」を押してください", where: "右端", avoid: "", final: true}
     : path === "/api/guide" ? {tree: {ask: "使っていますか？", unsure: "画面を見る", yes: {do: ["入れる", "登録する"]}, no: {nothing: "対象外"}}, deadline: "3月", deadline_found: false}
     : {from: "me", to: "you", subject: "Re: 件名", text: "下書き"};
@@ -48,10 +49,21 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
 (async () => {
   await rest();
   const [one, two] = ids.cards.all("article");
-  const shown = () => ["message", "screen"].filter(i => !ids["pane-" + i].hidden).join();
-  assert.equal(shown(), "message"); assert.equal(ids.nav.textContent, "メッセージ2側用人に画面を見せる");
+  const shown = () => ["message", "screen", "about"].filter(i => !ids["pane-" + i].hidden).join();
+  assert.equal(shown(), "message"); assert.equal(ids.tree.textContent, "メッセージ2画面▾側用人に画面を見せるあなたが作ったスクリプト意見・質問▾作者へJibunDev SNSAbout 側用人");
+  assert.equal(ids.tree.all("svg").length, 16, "every entry has an icon and a pen");
+  button(ids.tree, "画面▾").onclick(); assert(ids.tree.textContent.includes("画面▸意見")); button(ids.tree, "画面▸").onclick(); assert(button(ids.tree, "側用人に画面を見せる"));
+  const opened = []; window.open = (...a) => opened.push(a.join()); button(ids.tree, "作者へ").onclick(); button(ids.tree, "JibunDev SNS").onclick();
+  assert.deepEqual(opened, ["https://jibundev.starship.jp/author.html,_blank,noopener", "https://github.com/takamitsu-ishioka/jibundev/discussions,_blank,noopener"]); assert.equal(shown(), "message");
+  button(ids.tree, "About 側用人").onclick(); assert.equal(shown(), "about");
+  const pen = name => { const all = ids.tree.all("button"); all[all.indexOf(button(ids.tree, name)) + 1].onclick(); return ids.tree.querySelector("input"); };
+  const key = (box, k, more) => box.onkeydown({key: k, preventDefault() {}, ...more});
+  let field = pen("About 側用人"); field.value = "側用人とは"; const quiet = calls.length;
+  key(field, "Enter", {isComposing: true}); key(field, "Escape"); assert.equal(calls.length, quiet, "Escape keeps the old name"); assert(button(ids.tree, "About 側用人"));
+  field = pen("About 側用人"); field.value = "側用人とは"; await key(field, "Enter"); assert.deepEqual(calls.at(-1), ["/api/rename", {id: "about", name: "側用人とは"}]);
+  assert(button(ids.tree, "側用人とは")); assert.equal(ids["title-about"].textContent, "側用人とは");
   navigator.mediaDevices.getDisplayMedia = async () => { throw new Error("cancelled"); };
-  await button(ids.nav, "側用人に画面を見せる").onclick(); assert(ids.look.textContent.includes("何も選ばれませんでした")); assert.equal(shown(), "screen"); ids.nav.all("button")[0].onclick(); assert.equal(shown(), "message");
+  await button(ids.tree, "側用人に画面を見せる").onclick(); assert(ids.look.textContent.includes("何も選ばれませんでした")); assert.equal(shown(), "screen"); ids.tree.all("button")[0].onclick(); assert.equal(shown(), "message");
   assert.deepEqual(one.all("button").map(b => b.textContent), ["原文を見せて", "何をすればいい？", "返信したい", "片付いた"]);
   assert.equal(one.all("svg").length, 4, "every button on a card has an icon");
   await button(one, "原文を見せて").onclick(); await button(one, "閉じる").onclick(); assert(button(one, "原文を見せて"));
@@ -89,7 +101,7 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
   assert.deepEqual(sends().at(-1)[1], {id: "one", text: "直した本文"});
   assert(one.textContent.includes("送りました")); assert(!button(one, "送って"));
   assert.equal(ids.head.textContent, "返事が要るものは、ありません");
-  await button(ids.nav, "側用人に画面を見せる").onclick();
+  await button(ids.tree, "側用人に画面を見せる").onclick();
   const win = small.document.body, sent = path => calls.filter(c => c[0] === path);
   assert(win.textContent.includes("これを、どうしたいですか？")); assert(!sent("/api/look").length && !sent("/api/see").length, "nothing is sent before a press");
   button(win, "怪しくない？").onclick(); await rest(); assert(win.textContent.includes("まだ写っていません"));
@@ -121,8 +133,8 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
   box().value = "記事にして\nChrome で開いて"; button(win, "次へ").onclick(); await rest();
   box().value = "記事を開く"; button(win, "次へ").onclick(); await rest();
   assert.deepEqual(calls.at(-1), ["/api/button_add", {name: "記事を開く", steps: ["記事にして", "Chrome で開いて"]}]);
-  assert(win.textContent.includes("ボタンを作りました")); assert(button(ids.nav, "記事を開く"));
-  await button(ids.nav, "記事を開く").onclick(); await rest();
+  assert(win.textContent.includes("ボタンを作りました")); assert(button(ids.tree, "記事を開く"));
+  await button(ids.tree, "記事を開く").onclick(); await rest();
   const again = small.document.body; assert(again !== win);
   Object.assign(again.querySelector("video"), {videoWidth: 100, videoHeight: 100});
   const before = calls.length; button(again, "始めて").onclick(); await rest();
@@ -134,8 +146,9 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
   assert.deepEqual(calls.slice(-2).map(c => c[0]), ["/api/see", "/api/save"], "the rest of the steps follow by themselves"); assert.equal(calls.at(-1)[1].show, true);
   assert(again.textContent.includes("Chrome で開きました"));
   button(again, "終わりにして").onclick(); stopped = 1;
-  button(ids.look, "このボタンを消したい").onclick(); await rest(); assert(!button(ids.nav, "記事を開く"));
-  await button(ids.nav, "側用人に画面を見せる").onclick(); await rest();
+  field = pen("記事を開く"); field.value = "記事"; await field.onblur(); assert.deepEqual(calls.at(-1), ["/api/rename", {id: "script:記事を開く", name: "記事"}]); assert(button(ids.look, "記事"));
+  button(ids.look, "このスクリプトを消したい").onclick(); await rest(); assert(!button(ids.tree, "記事"));
+  await button(ids.tree, "側用人に画面を見せる").onclick(); await rest();
   const win2 = small.document.body; Object.assign(win2.querySelector("video"), {videoWidth: 100, videoHeight: 100});
   button(win2, "次に押すものを教えて").onclick(); button(win2, "次へ").onclick(); assert(win2.textContent.includes("何をしたいですか？"), "an empty wish stays");
   const t = win2.querySelector("textarea"); t.tagName = "TEXTAREA"; let held = 0;

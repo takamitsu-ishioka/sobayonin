@@ -489,6 +489,8 @@ def buttons():
     for r in rows("buttons.tsv"):
         if r[1] == "add":
             made[unescape(r[2])] = unescape(r[3]).split("\n")
+        elif r[1] == "rename":                                # keeps its place in the list
+            made = {unescape(r[3]) if name == unescape(r[2]) else name: steps for name, steps in made.items()}
         else:
             made.pop(unescape(r[2]), None)
     return [{"name": name, "steps": steps} for name, steps in made.items()]
@@ -503,6 +505,35 @@ def button_add(name, steps):
     if name in [b["name"] for b in buttons()]:
         raise ValueError("同じ名前のボタンがあります。別の名前にしてください")
     append("buttons.tsv", "add", name, "\n".join(steps))
+
+
+# ---- names the user gave to the entries of the left column ----
+
+NODES = ("message", "screen", "look", "scripts", "voice", "author", "sns", "about")
+
+
+def names():
+    given = {r[1]: unescape(r[2]) for r in rows("names.tsv")}
+    return {node: name for node, name in given.items() if name}
+
+
+def rename(node, name):
+    """<node> is one of NODES, or "script:" and the present name. An empty name brings the first one back."""
+    name = " ".join(name.split())
+    if len(name) > 40:
+        raise ValueError("名前は 40 字までにしてください")
+    if node in NODES:
+        append("names.tsv", node, name)
+        return
+    old, taken = node.removeprefix("script:"), [b["name"] for b in buttons()]
+    if not node.startswith("script:") or old not in taken:
+        raise ValueError("見つかりません。ページを再読み込みしてください")
+    if not name:
+        raise ValueError("名前を入れてください")
+    if name != old:
+        if name in taken:
+            raise ValueError("同じ名前があります。別の名前にしてください")
+        append("buttons.tsv", "rename", old, name)
 
 
 def look(goal, picture, steps):
@@ -688,6 +719,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.reply(200, dict(view, seconds=int(time.time() - view["since"])))
         elif url.path == "/api/buttons":
             self.reply(200, buttons())
+        elif url.path == "/api/names":
+            self.reply(200, names())
         elif url.path == "/api/mail":
             wanted = urllib.parse.parse_qs(url.query).get("id", [""])[0]
             with lock:
@@ -719,6 +752,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif self.path == "/api/button_add":
                 button_add(asked["name"], asked["steps"])
                 self.reply(200, buttons())
+            elif self.path == "/api/rename":
+                rename(asked["id"], asked["name"])
+                self.reply(200, {"names": names(), "buttons": buttons()})
             elif self.path == "/api/button_remove":
                 append("buttons.tsv", "remove", asked["name"])
                 self.reply(200, buttons())

@@ -73,6 +73,14 @@ odd = "a\\\\nb\\tc 「記事」"
 same("button: kept with its steps in order", made("/api/button_add", name=odd, steps=["記事にして", " ", "Chrome で開いて"]), (200, [{"name": odd, "steps": ["記事にして", "Chrome で開いて"]}]))
 same("button: read back", json.loads(call("GET", "/api/buttons")[1])[0]["name"], odd)
 same("button: same name, no name, no step", (made("/api/button_add", name=odd, steps=["x"])[0], made("/api/button_add", name=" ", steps=["x"])[0], made("/api/button_add", name="n", steps=[])[0]), (400, 400, 400))
+same("rename: a script keeps its steps", made("/api/rename", id="script:" + odd, name=" 新しい  名前 "), (200, {"names": {}, "buttons": [{"name": "新しい 名前", "steps": ["記事にして", "Chrome で開いて"]}]}))
+made("/api/button_add", name="b", steps=["x"])
+same("rename: in place", [b["name"] for b in made("/api/rename", id="script:新しい 名前", name=odd)[1]["buttons"]], [odd, "b"])
+same("rename: taken, empty, gone, unknown, long", [made("/api/rename", id=i, name=n)[0] for i, n in (("script:b", odd), ("script:b", " "), ("script:z", "y"), ("zzz", "y"), ("about", "x" * 41))], [400] * 5)
+made("/api/button_remove", name="b")
+same("rename: an entry", made("/api/rename", id="screen", name="窓")[1]["names"], {"screen": "窓"})
+same("rename: read back", json.loads(call("GET", "/api/names")[1]), {"screen": "窓"})
+same("rename: empty brings the first name back", made("/api/rename", id="screen", name="")[1]["names"], {})
 same("button: removed", made("/api/button_remove", name=odd), (200, []))
 def sent(): return open(W + "/out").read() if os.path.exists(W + "/out") else ""
 def post(path, **body): return call("POST", path, body)[0]

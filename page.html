@@ -79,6 +79,47 @@ form div{max-width:860px;display:flex;gap:10px}
 textarea{flex:1;min-width:0;font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:none;height:50px}
 form button{background:var(--main);color:var(--bg);border:0;padding:0 22px}
 form button:disabled{opacity:.5}
+/* Motion. Opening is CSS alone; closing is leave() below. Nothing moves when the PC is set to show no animations. */
+:root{interpolate-size:allow-keywords;--soft:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.3,1.5,.5,1)}
+@keyframes unroll{from{height:var(--from,0px);padding-block:0;margin-block:0;opacity:0;overflow:clip}to{overflow:clip}}
+@keyframes zoom{from{scale:.8;opacity:0}}
+@keyframes fall{0%{translate:0 -90px;rotate:-2deg;opacity:0}55%{translate:0 9px;rotate:.4deg;opacity:1}78%{translate:0 -4px}}
+@keyframes rise{from{translate:0 22px;opacity:0}}
+@keyframes slide{from{translate:-18px 0;opacity:0}}
+@keyframes appear{from{opacity:0}}
+@keyframes run{from{translate:-100% 0}to{translate:350% 0}}
+@keyframes fly{0%{translate:0 0;opacity:1}35%{translate:-8px 5px}100%{translate:340px -70px;scale:.5;opacity:0}}
+.card{box-shadow:0 1px 3px #0000000f;transition:box-shadow .25s,border-color .25s}
+.card:hover{box-shadow:0 6px 20px #00000017}
+#cards>.card,#plan>.card,#look>.card,#talk>.card,#pane-about>.card{animation:rise .45s var(--soft) backwards;animation-delay:calc(min(sibling-index(),8)*45ms)}
+main section{animation:appear .3s}      /* only opacity: a moving section would carry the fixed box at the bottom with it */
+main section h1{animation:slide .4s var(--soft)}
+.reply,.guide,.kids.fresh,.card>pre{animation:unroll .42s var(--soft);scroll-margin-bottom:110px}
+.card>pre,.kids{--from:0px}
+.reply[data-way=zoom]{animation:unroll .42s var(--soft),zoom .42s var(--spring);transform-origin:80% 0}
+.reply[data-way=fall]{animation:unroll .3s var(--soft),fall .6s var(--soft)}
+#look .reply{animation:none}
+.guide>.big,.guide>.meta,.guide>.row{animation:slide .35s var(--soft) backwards}
+.guide>.row{animation-delay:80ms}
+.step>*{animation:zoom .32s var(--spring) backwards}
+.step>.list{animation:none}
+.step>.list>button{animation:rise .35s var(--soft) backwards;animation-delay:calc(sibling-index()*35ms)}
+.me{animation:zoom .3s var(--spring);transform-origin:100% 100%}
+.reply .answer,#talk>.answer{animation:rise .35s var(--soft)}
+.busy:not(:empty){position:relative;overflow:hidden;padding-bottom:9px}
+.busy:not(:empty)::after{content:"";position:absolute;left:0;bottom:0;width:30%;height:3px;border-radius:3px;background:var(--main);animation:run 1.3s infinite ease-in-out}
+.sent{display:flex;align-items:center;gap:10px}
+.sent svg{width:26px;height:26px;fill:none;stroke:var(--main);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:fly .9s .35s ease-in forwards}
+.ghost,.ghost *{animation:none!important}
+button{transition:scale .15s,background .2s,border-color .2s,box-shadow .2s}
+button svg{transition:scale .25s var(--spring),rotate .25s var(--spring)}
+button:not(:disabled):hover{border-color:var(--main)}
+button:not(:disabled):hover svg{scale:1.22;rotate:-8deg}
+button:not(:disabled):active{scale:.94}
+.node{transition:background .25s,border-color .25s}
+.node:not(.now):hover{background:#7f8f8720}
+.node button:not(:disabled):hover{border-color:transparent}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.sent svg{display:none}}
 @media(max-width:860px){
 nav{position:static;width:auto;padding:14px;border-right:0;border-bottom:1px solid var(--line)}
 main{margin-left:0;padding:18px 16px 130px} form{left:0;padding:12px 16px}
@@ -123,13 +164,16 @@ main{margin-left:0;padding:18px 16px 130px} form{left:0;padding:12px 16px}
 // Everything from mail or the AI goes in through textContent, so it can only ever be text.
 const $ = id => document.getElementById(id);
 // Line icons, 24 x 24. A button gets one when its label is listed here.
+const HELP = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7 M12 16.5v.3", CHECK = "M4 12.5l5.5 5.5L20 7",
+  ASK = "M4 5h16v11H11l-5 4v-4H4z", BIN = "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13", PENCIL = "M4 20l1-5L16 4l4 4L9 19z", PLAY = "M7 4l12 8l-12 8z",
+  AGAIN = "M20 12a8 8 0 1 1-2.5-5.8 M20 3v5h-5", BACK_TO = "M4 12a8 8 0 1 0 2.5-5.8 M4 3v5h5", SCROLLING = "M8 3h8v18H8z M12 7v7 M9.8 12l2.2 2.4l2.2-2.4", WINDOWS = "M3 4h12v10H3z M9 18h12V8";
 const ICONS = {
   "原文を見せて": "M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6",
   "閉じる": "M6 6l12 12 M18 6L6 18",
-  "何をすればいい？": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7 M12 16.5v.3",
+  "何をすればいい？": HELP,
   "返信したい": "M10 5L4 11l6 6 M4 11h9c4 0 7 3 7 8",
   "引用して返信したい": "M10 6H5v6h5V6v6c0 3-2 5-4 5 M19 6h-5v6h5V6v6c0 3-2 5-4 5",
-  "片付いた": "M4 12.5l5.5 5.5L20 7",
+  "片付いた": CHECK,
   "画面を見て教えて": "M3 5h18v11H3z M9 20h6 M12 16v4",
   "送って": "M3 11L21 3l-7 18l-3-7z M11 14L21 3",
   "整えて": "M12 3l2 6l6 2l-6 2l-2 6l-2-6l-6-2l6-2z M19 3v4 M17 5h4",
@@ -137,19 +181,81 @@ const ICONS = {
   "予定を足したい": "M12 5v14 M5 12h14",
   "この日に足したい": "M12 5v14 M5 12h14",
   "詳しく見たい": "M10 4a6 6 0 1 0 0 12a6 6 0 1 0 0-12 M14.5 14.5L20 20",
-  "直したい": "M4 20l1-5L16 4l4 4L9 19z",
-  "消したい": "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
-  "戻る": "M15 5l-7 7l7 7"
+  "直したい": PENCIL,
+  "消したい": BIN,
+  "戻る": "M15 5l-7 7l7 7",
+  "はい": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M8 12.5l3 3l5-6",
+  "いいえ": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9 9l6 6 M15 9l-6 6",
+  "分からない": HELP,
+  "できた": CHECK,
+  "聞いて": ASK, "聞く": ASK,
+  "文案を作って": "M4 20h16 M5 16l1-4L15 3l3 3l-9 9z",
+  "整える前に戻したい": BACK_TO,
+  "次へ": "M5 12h14 M13 6l6 6l-6 6",
+  "次は？": "M5 12h14 M13 6l6 6l-6 6",
+  "始めて": PLAY,
+  "もう一度": AGAIN, "もう一度読んで": AGAIN, "失敗。もう一度押す": AGAIN,
+  "見せ終わった": CHECK,
+  "終わりにして": "M6 6h12v12H6z",
+  "スクロールして見せる": SCROLLING, "長いページなので、スクロールして見せる": SCROLLING,
+  "次に押すものを教えて": "M9 3v11l-2.5-2.5L5 13l5 8h8l1-8l-7-2V3z",
+  "これは何？": HELP,
+  "怪しくない？": "M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6z M12 8v5 M12 16v.3",
+  "日本語にして": "M3 6h10 M8 4v2 M11 6c-1 4-4 7-8 8 M5 9c1 2 4 4 7 5 M13 21l4-10l4 10 M14.5 17.5h5",
+  "どれでもない（自分で書く）": PENCIL, "続けて頼みたい": "M4 5h16v11H11l-5 4v-4H4z M12 8v5 M9.5 10.5h5",
+  "ボタンにしたい": "M3 8h18v8H3z M12 10.2v3.6 M10.2 12h3.6",
+  "Chrome で開きたい": "M10 5H5v14h14v-5 M14 4h6v6 M20 4l-9 9",
+  "ファイルに保存したい": "M12 4v11 M7 10.5l5 5l5-5 M4 20h16",
+  "コピーしたい": "M9 9h11v11H9z M5 15H4V4h11v1", "コピーしました": CHECK,
+  "ここで読みたい": "M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2c2-2 5-2 9-2V4c-4 0-7 0-9 2z M12 6v14",
+  "窓の一覧を出して": WINDOWS, "別の窓を選ばせて": WINDOWS,
+  "小さな窓を出して": "M3 5h18v14H3z M12 12h7v5h-7z",
+  "このスクリプトを消したい": BIN, "消して": BIN,
+  "これに直して": CHECK,
+  "足して": "M12 5v14 M5 12h14"
 };
+function drawing(icon) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", icon);
+  svg.append(path); return svg;
+}
 function label(b, text, icon = ICONS[text]) {
   b.replaceChildren();
-  if (icon) {
-    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
-    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", icon);
-    svg.append(path); b.append(svg);
-  }
+  if (icon) b.append(drawing(icon));
   b.append(el("span", "", text));
 }
+// Motion that CSS cannot do. The page itself changes at once; only a copy, which cannot be pressed, is seen closing.
+const calm = e => !e.animate || !e.isConnected || matchMedia("(prefers-reduced-motion:reduce)").matches;
+function leave(e, aside) {
+  if (calm(e)) return e.remove();
+  const box = e.parentElement, before = box.offsetHeight, ghost = e.cloneNode(true), high = e.offsetHeight, s = getComputedStyle(e);
+  const from = {height: high + "px", paddingBlock: s.paddingBlock, marginBlock: s.marginBlock, opacity: 1, translate: "0 0", overflow: "clip"};
+  const flat = {height: 0, paddingBlock: 0, marginBlock: 0, opacity: 0, translate: aside ? "120px 0" : "0 0", overflow: "clip"};
+  ghost.classList.add("ghost"); ghost.inert = true; ghost.setAttribute("aria-hidden", "true"); e.replaceWith(ghost);
+  queueMicrotask(() => {       // by now the buttons are back: start lower by what they take, so that nothing jumps
+    from.height = Math.max(0, high - Math.max(0, box.offsetHeight - before)) + "px";
+    ghost.animate(aside ? [from, {...from, opacity: 0, translate: "120px 0", offset: .5}, flat] : [from, flat], {duration: aside ? 460 : 260, easing: "cubic-bezier(.4,0,.2,1)"}).onfinish = () => ghost.remove();
+  });
+}
+// Hide the buttons; what opens in their place starts at their height.
+function make_way(row) {
+  const box = row.parentElement;
+  if (box && box.style) box.style.setProperty("--from", row.offsetHeight + "px");
+  row.hidden = true;
+}
+// Change what is in <e>, and let its height follow smoothly.
+function swell(e, change) {
+  const was = e.offsetHeight; change();
+  if (calm(e) || !was) return;
+  e.getAnimations().forEach(a => a.finish());
+  const will = e.offsetHeight;
+  if (will !== was) e.animate([{height: was + "px", overflow: "clip"}, {height: will + "px", overflow: "clip"}], {duration: 300, easing: "cubic-bezier(.2,.8,.2,1)"});
+}
+// Once a part has opened, bring all of it into view if it fits.
+document.addEventListener("animationend", e => {
+  const t = e.target;
+  if (e.animationName === "unroll" && !t.hasAttribute("data-quiet") && t.offsetHeight < innerHeight - 150) t.scrollIntoView({block: "nearest", behavior: "smooth"});
+});
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) tag === "button" ? label(e, text) : e.textContent = text; return e; }
 function when(iso) {
   const d = new Date(iso.slice(0, 19)), t = iso.slice(11, 16);
@@ -177,11 +283,11 @@ function card(c, finish) {
   if (c.ask) box.append(el("div", "ask", c.ask));
   if (c.suspicious) box.append(el("div", "bad", "詐欺の疑いで隔離中"));
   box.append(el("div", "who", c.who), el("div", "meta", c.subject), el("div", "meta", when(c.when) + "　" + c.account + " に届いた"));
-  const done = async b => { b.disabled = true; try { await api("/api/finish", {id: c.id}); keep(null); memory.set("text:" + place, null); box.remove(); await count(); } catch (e) { b.disabled = false; label(b, "失敗。もう一度押す"); } };
+  const done = async b => { b.disabled = true; try { await api("/api/finish", {id: c.id}); keep(null); memory.set("text:" + place, null); leave(box, true); await count(); } catch (e) { b.disabled = false; label(b, "失敗。もう一度押す"); } };
   const row = el("div", "row"), open = el("button", "", "原文を見せて");
   let text = null;
   open.onclick = async () => {
-    if (text) { text.remove(); text = null; label(open, "原文を見せて"); memory.set("text:" + place, null); return; }
+    if (text) { leave(text); text = null; label(open, "原文を見せて"); memory.set("text:" + place, null); return; }
     try {
       const m = await api("/api/mail?id=" + encodeURIComponent(c.id));
       text = el("pre", "", "差出人: " + m.who + " <" + m.from + ">\n宛先: " + m.to + "\n\n" + (m.body || "（本文に文字がありません）"));
@@ -192,31 +298,31 @@ function card(c, finish) {
   if (memory.get("text:" + place)) open.onclick();
   if (!c.suspicious) {
     const s = el("button", "", "何をすればいい？");
-    const g = el("div", "guide"), close = () => { keep(null); g.remove(); row.hidden = false; s.focus(); };
+    const g = el("div", "guide"), close = () => { keep(null); leave(g); row.hidden = false; s.focus(); };
     const show = (a, path) => walk(g, a, close, finish && done, path => keep({panel: "guide", a, path}), path);
     s.onclick = async () => {
       const start = Date.now(), tick = () => { g.textContent = "メールを読んでいます… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
-      row.hidden = true; row.after(g); tick();   // where the button was, above any open mail text
+      make_way(row); g.className = "guide busy"; tick(); row.after(g);   // where the button was, above any open mail text
       const timer = setInterval(tick, 1000);
-      try { const a = await api("/api/guide", {id: c.id}); clearInterval(timer); show({...a, subject: c.subject}, []); }
+      try { const a = await api("/api/guide", {id: c.id}); clearInterval(timer); g.className = "guide"; show({...a, subject: c.subject}, []); }
       catch (e) { clearInterval(timer); close(); label(s, "失敗。もう一度押す"); }
     };
     row.append(s);
-    if (old.panel === "guide") { row.hidden = true; row.after(g); show(old.a, old.path); }
+    if (old.panel === "guide") { make_way(row); row.after(g); show(old.a, old.path); }
     const b = el("button", "", "返信したい");
-    b.onclick = () => { row.hidden = true; answer(c, row, () => { row.hidden = false; b.focus(); }, null, keep, {}); };
+    b.onclick = () => { make_way(row); answer(c, row, () => { row.hidden = false; b.focus(); }, null, keep, {}); };
     const q = el("button", "", "引用して返信したい");
     q.onclick = async () => {
       q.disabled = true;
-      try { const d = await api("/api/quote", {id: c.id}); label(q, "引用して返信したい"); row.hidden = true; answer(c, row, () => { row.hidden = false; q.focus(); }, d, keep, {}); }
+      try { const d = await api("/api/quote", {id: c.id}); label(q, "引用して返信したい"); make_way(row); answer(c, row, () => { row.hidden = false; q.focus(); }, d, keep, {}); }
       catch (e) { label(q, "失敗: " + e.message); }
       q.disabled = false;
     };
     if (c.reply !== false) row.append(b, q);       // false: no sender is set for this account
-    if (old.panel === "reply" && c.reply !== false) { row.hidden = true; answer(c, row, () => { row.hidden = false; b.focus(); }, old.quoted ? old.d : null, keep, old); }
+    if (old.panel === "reply" && c.reply !== false) { make_way(row); answer(c, row, () => { row.hidden = false; b.focus(); }, old.quoted ? old.d : null, keep, old); }
   }
   const talk = el("button", "", "AI と相談");
-  talk.onclick = () => { const f = el("div", "reply"); row.hidden = true; row.after(f); consult(f, "mail", c.id, () => { keep(null); f.remove(); row.hidden = false; talk.focus(); }, text => keep({panel: "consult", text}), old.text || ""); };
+  talk.onclick = () => { const f = el("div", "reply"); f.setAttribute("data-way", "zoom"); make_way(row); row.after(f); consult(f, "mail", c.id, () => { keep(null); leave(f); row.hidden = false; talk.focus(); }, text => keep({panel: "consult", text}), old.text || ""); };
   if (old.panel === "consult") talk.onclick();
   row.append(talk);
   if (finish) {
@@ -238,9 +344,9 @@ function consult(f, kind, id, close, typing, text) {
     const q = t.value.trim();
     if (!q || go.disabled) return t.focus();
     const start = Date.now(), tick = () => { note.textContent = "考えています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
-    go.disabled = t.disabled = true; note.className = "meta"; tick();
+    go.disabled = t.disabled = true; note.className = "meta busy"; tick();
     const timer = setInterval(tick, 1000);
-    try { const a = await api("/api/consult", {kind, id, question: q, said}); said.push([q, a.text]); memory.set("said:" + kind + id, said.slice(-30)); add(said.at(-1)); t.value = ""; typing(""); note.textContent = ""; }
+    try { const a = await api("/api/consult", {kind, id, question: q, said}); said.push([q, a.text]); memory.set("said:" + kind + id, said.slice(-30)); swell(f, () => add(said.at(-1))); t.value = ""; typing(""); note.textContent = ""; }
     catch (e) { note.className = "bad"; note.textContent = e.message; }
     clearInterval(timer); go.disabled = t.disabled = false; t.focus();
   };
@@ -266,7 +372,7 @@ function walk(g, a, close, done, keep, path) {
       return b; });
     shown = made;
     r.append(...made);
-    g.replaceChildren(el("div", "big", text), ...small.filter(Boolean).map(t => el("div", "meta", t)), r);
+    swell(g, () => g.replaceChildren(el("div", "big", text), ...small.filter(Boolean).map(t => el("div", "meta", t)), r));
     made[0].focus();
   }
   const see = text => ["画面を見て教えて", () => ask_screen(text + "（" + a.subject + "）")];
@@ -305,17 +411,17 @@ function answer(c, row, close, quoted, keep, old) {
       const g = el("button", i ? "" : "go", act.name);
       g.onclick = async () => {
         const start = Date.now(), tick = () => { note.textContent = act.wait + " " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
-        lock(true); back = null; note.className = "meta"; tick();
+        lock(true); back = null; note.className = "meta busy"; tick();
         const timer = setInterval(tick, 1000);
         try { const v = await act.run(t.value); clearInterval(timer); act.done(v); }
         catch (e) { clearInterval(timer); note.className = "bad"; note.textContent = e.message; lock(false); back = leave; }
       };
       all.push(g); r.append(g);
     }
-    r.append(b); f.replaceChildren(l, r, note); t.focus();
+    r.append(b); swell(f, () => f.replaceChildren(l, r, note)); t.focus();
     return l;
   }
-  const leave_all = () => { keep(null); f.remove(); close(); };
+  const leave_all = () => { keep(null); leave(f); close(); };
   function first() {
     back = leave_all;
     const l = frame("何と返しますか？（短くてよい。空なら、おまかせ）", wish, 2, [{name: "文案を作って", wait: "文案を書いています…",
@@ -326,7 +432,7 @@ function answer(c, row, close, quoted, keep, old) {
     back = quoted ? leave_all : first;
     const acts = [{name: "送って", wait: "送っています…",
       run: v => api("/api/send", {id: c.id, text: v}),
-      done: w => { keep(null); f.replaceChildren(el("div", "ask", "送りました"), el("div", "meta", "宛先: " + w.to)); count(); }},
+      done: w => { const told = el("div", "ask sent", "送りました"); told.append(drawing(ICONS["送って"])); keep(null); swell(f, () => f.replaceChildren(told, el("div", "meta", "宛先: " + w.to))); count(); }},
       {name: "整えて", wait: "整えています…",
       run: async v => ({...await api("/api/tidy", {id: c.id, text: v}), before: v}), done: second}];
     if (d.before) acts.push({name: "整える前に戻したい", wait: "", run: async () => ({...d, text: d.before, before: "", said: ""}), done: second});
@@ -355,8 +461,8 @@ function look_button(message) {
   const r = el("div", "row"), b = el("button", "", "窓の一覧を出して");
   b.onclick = () => ask_screen(""); r.append(b);
   $("look").replaceChildren(el("div", "meta", message || ""), r, ...own.map(o => {
-    const c = el("div", "card"), line = el("div", "row"), run = el("button", "", o.name), drop = el("button", "", "このスクリプトを消したい");
-    run.onclick = () => ask_screen("", o.steps, "script:" + o.name);
+    const c = el("div", "card"), line = el("div", "row"), run = el("button"), drop = el("button", "", "このスクリプトを消したい");
+    label(run, o.name, PLAY); run.onclick = () => ask_screen("", o.steps, "script:" + o.name);
     drop.onclick = async () => { drop.disabled = true; try { own_buttons(await api("/api/button_remove", {name: o.name})); } catch (e) { drop.disabled = false; label(drop, "失敗。もう一度押す"); } };
     line.append(run, drop); c.append(el("div", "meta", o.steps.join(" → ")), line); return c;
   }));
@@ -385,7 +491,7 @@ async function show_panel(goal, stream, steps) {
   const did = [];                  // what the user had us do, in order: it can become a button
   const seen = [], said = [];      // pictures, and [question, answer] pairs, oldest first
   let small = null, made = "", look_now = null, gathering = null;
-  body.style = "padding:0"; body.setAttribute("aria-live", "polite");
+  body.style = "padding:0"; body.className = "step"; body.setAttribute("aria-live", "polite");
   video.muted = true; video.srcObject = stream; foot.append(quit); p.append(video, body, foot);
   const end = stop_showing = message => {
     if (stop_showing !== end) return;
@@ -441,7 +547,7 @@ async function show_panel(goal, stream, steps) {
     look(); tell();
   }
   async function send(path, more, done, again, back) {
-    const start = Date.now(), big = el("div", "big"), tick = () => { big.textContent = "画面を見ています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+    const start = Date.now(), big = el("div", "big busy"), tick = () => { big.textContent = "画面を見ています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
     frame(big); tick(); const timer = setInterval(tick, 1000);
     try { const a = await api(path, more()); clearInterval(timer); if (live()) done(a); }
     catch (e) { clearInterval(timer); if (live()) frame(el("div", "big", "答えられませんでした"), el("div", "bad", e.message), row(button("もう一度", again, true), button("戻る", back))); }
@@ -450,7 +556,7 @@ async function show_panel(goal, stream, steps) {
     const list = el("div", "list");
     list.append(button("次に押すものを教えて", () => write("何をしたいですか？", "例: プライムを解約したい", press)),
       ...WISHES.map(w => button(w, () => ask(w))), button("長いページなので、スクロールして見せる", () => gather(choices)), button("どれでもない（自分で書く）", () => write("何をしてほしいですか？", "例: note の記事にして", ask)));
-    list.prepend(...own.map(o => button(o.name, () => run(o.steps))));
+    list.prepend(...own.map(o => { const b = button(o.name, () => run(o.steps)); label(b, o.name, PLAY); return b; }));
     frame(el("div", "big", "これを、どうしたいですか？"), list,
       el("div", "meta", seen.length ? "ここまでに見た画面 " + seen.length + " 枚と、話したことを覚えています" : "用件を押すと、見た画面が AI（Anthropic）に渡ります。見られたくない物は、先に閉じてください"), offer(choices));
   }
@@ -560,22 +666,23 @@ const TREE = [
     {id: "sns", name: "JibunDev SNS", icon: "M8 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M2 19c0-3.5 2.5-5 6-5s6 1.5 6 5 M16 5a3 3 0 0 1 0 6 M17 14c3 .3 5 2 5 5", url: "https://github.com/takamitsu-ishioka/jibundev/discussions"}]},
   {id: "about", name: "About 側用人", icon: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 11v6 M12 7v.3"}
 ];
-const RUN = "M7 4l12 8l-12 8z", PEN = "M4 20l1-5L16 4l4 4L9 19z", PANES = ["message", "plan", "screen", "about"];
+const PANES = ["message", "plan", "screen", "about"];
 const pane_of = id => PANES.includes(id) ? id : "screen";
-const waiting = el("span", "count"), rows_of = {}, closed = new Set();
+const waiting = el("span", "count"), rows_of = {}, kids_of = {}, closed = new Set();
+let unfolded = "";                           // the entry just opened: only its kids unroll
 let has_calendar = true;
 let given = {}, now = "message";             // names the user gave, by id; the entry in use
 try { for (const id of JSON.parse(localStorage.getItem("closed")) || []) closed.add(id); } catch (e) {}
 const every = (list = TREE) => list.flatMap(n => [n, ...every(n.kids || [])]);
 const name_of = id => given[id] || every().find(n => n.id === id).name;
 function draw() {
-  every().find(n => n.id === "scripts").kids = own.map(o => ({id: "script:" + o.name, name: o.name, icon: RUN, steps: o.steps}));
+  every().find(n => n.id === "scripts").kids = own.map(o => ({id: "script:" + o.name, name: o.name, icon: PLAY, steps: o.steps}));
   $("tree").replaceChildren(...TREE.filter(n => n.id !== "plan" || has_calendar).map(n => node(n, true)));
   for (const id of ["plan", "look", "about"]) $("title-" + id).textContent = name_of(id);
 }
 function node(n, top) {
   const box = el("div"), line = el("div", n.id === now ? "node now" : "node"), to = el("button", "to"), pen = el("button", "pen");
-  label(to, name_of(n.id), n.icon); label(pen, "", PEN); pen.title = "名前を変えたい";
+  label(to, name_of(n.id), n.icon); label(pen, "", PENCIL); pen.title = "名前を変えたい";
   pen.setAttribute("aria-label", name_of(n.id) + "の名前を変えたい");
   if (n.id === now) to.setAttribute("aria-current", "true");
   if (n.id === "message") to.append(waiting);
@@ -585,14 +692,16 @@ function node(n, top) {
   to.onclick = () => folds ? fold(n.id) : n.url ? window.open(n.url, "_blank", "noopener")
     : n.steps ? ask_screen("", n.steps, n.id) : n.id === "look" && !stop_showing ? ask_screen("") : pick(n.id);
   pen.onclick = () => rename(n, line);
-  rows_of[n.id] = to; line.append(to, pen); box.append(line);
-  if (n.kids && open) { const kids = el("div", "kids"); kids.append(...n.kids.map(k => node(k, false))); box.append(kids); }
+  rows_of[n.id] = to; to.line = line; line.append(to, pen); box.append(line);
+  if (n.kids && open) { const kids = el("div", unfolded === n.id ? "kids fresh" : "kids"); kids_of[n.id] = kids; kids.append(...n.kids.map(k => node(k, false))); box.append(kids); }
   return box;
 }
 function fold(id) {
   closed.has(id) ? closed.delete(id) : closed.add(id);
   try { localStorage.setItem("closed", JSON.stringify([...closed])); } catch (e) {}
-  draw(); rows_of[id].focus();
+  const gone = closed.has(id) && kids_of[id]; unfolded = gone ? "" : id;
+  draw(); unfolded = ""; rows_of[id].focus();
+  if (gone) { rows_of[id].line.after(gone); leave(gone); }
 }
 // Enter or leaving the box keeps the new name, Escape does not. An empty name brings the first one back.
 function rename(n, line) {
@@ -627,7 +736,7 @@ function pick(chosen) {
 const short = d => Number(d.slice(5, 7)) + "/" + Number(d.slice(8)), day = d => short(d) + "（" + "日月火水木金土"[new Date(d + "T00:00").getDay()] + "）";
 let today = "";
 async function plan(message) {
-  if (!$("plan").textContent) $("plan").replaceChildren(el("div", "meta", "カレンダーを読んでいます…"));
+  if (!$("plan").textContent) $("plan").replaceChildren(el("div", "meta busy", "カレンダーを読んでいます…"));
   let v;
   try { v = await api("/api/plan"); } catch (e) {
     const again = el("button", "", "もう一度読んで"), r = el("div", "row"); again.onclick = () => { $("plan").replaceChildren(); plan(); };
@@ -657,11 +766,11 @@ function event_line(e) {
   if (span(e)) what.append(el("div", "meta", span(e)));
   // Each opens in place of the buttons, one at a time. <keep> remembers what is typed in it.
   const slot = "open:event:" + e.id, old = memory.get(slot) || {};
-  const open = (name, fill) => {
+  const open = (name, fill, way = "") => {
     const b = el("button", "", name);
     const show = typed => {
-      const f = el("div", "reply"), keep = typed => memory.set(slot, {panel: name, typed}); r.hidden = true; box.append(f); keep(typed);
-      fill(f, () => { memory.set(slot, null); f.remove(); r.hidden = false; b.focus(); }, keep, typed);
+      const f = el("div", "reply"), keep = typed => memory.set(slot, {panel: name, typed}); f.setAttribute("data-way", way); r.hidden = true; box.append(f); keep(typed);
+      fill(f, () => { memory.set(slot, null); leave(f); r.hidden = false; b.focus(); }, keep, typed);
     };
     b.onclick = () => show(null); r.append(b);
     if (old.panel === name) again = () => show(old.typed);
@@ -669,8 +778,8 @@ function event_line(e) {
   let again = null;
   open("詳しく見たい", (f, close) => details(f, e, close));
   open("直したい", (f, close, keep, typed) => event_form(f, e, close, keep, typed));
-  open("消したい", (f, close) => remove_event(f, e, close));
-  open("AI と相談", (f, close, keep, typed) => consult(f, "event", e.id, close, keep, typed || ""));
+  open("消したい", (f, close) => remove_event(f, e, close), "fall");
+  open("AI と相談", (f, close, keep, typed) => consult(f, "event", e.id, close, keep, typed || ""), "zoom");
   line.append(el("div", "at", e.start ? e.start + "–" + e.end : "終日"), what, r); box.append(line);
   if (again) again();
   return box;
@@ -710,7 +819,7 @@ function event_form(f, e, close, keep, typed, date_of_new) {
   const values = () => Object.fromEntries(Object.entries(at).map(([k, i]) => [k, i.value]));
   box.oninput = () => keep(values());
   const go = async b => {
-    b.disabled = true; note.className = "meta"; note.textContent = "カレンダーに書いています…";
+    b.disabled = true; note.className = "meta busy"; note.textContent = "カレンダーに書いています…";
     try {
       const event = values();
       if (e && event.description === memo) event.description = e.description;     // untouched: keep it as Google has it
@@ -731,13 +840,13 @@ function remove_event(f, e, close) {
     catch (x) { b.disabled = false; note.textContent = x.message; }
   }, true], ["戻る", close]));
 }
-label($("plan-add"), "予定を足したい");
+label($("plan-add"), "予定を足したい"); label($("send"), "聞く");
 // A button that opens the form for a new event in <place>. <date>: the day it starts with; empty means today.
 function adder(b, place, slot, date) {
   const show = typed => {
     const f = el("div", "reply"), keep = typed => memory.set(slot, {typed});
-    b.hidden = true; place.replaceChildren(f); keep(typed);
-    event_form(f, null, () => { memory.set(slot, null); place.replaceChildren(); b.hidden = false; b.focus(); }, keep, typed, date || today);
+    f.setAttribute("data-way", "fall"); b.hidden = true; place.replaceChildren(f); keep(typed);
+    event_form(f, null, () => { memory.set(slot, null); leave(f); b.hidden = false; b.focus(); }, keep, typed, date || today);
   };
   b.onclick = () => show(null);
   const old = memory.get(slot);
@@ -773,14 +882,14 @@ $("form").onsubmit = async e => {
   const q = $("text").value.trim();
   if (!q || $("send").disabled) return;
   $("text").value = ""; memory.set("ask", null); $("send").disabled = true;
-  const a = el("div", "answer"), start = Date.now();
+  const a = el("div", "answer busy"), start = Date.now();
   $("talk").append(el("div", "me", q), a);
   const tick = () => { a.textContent = "探しています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
   tick(); const timer = setInterval(tick, 1000);
   a.scrollIntoView({block: "center"});
   try {
     const r = await api("/api/ask", {text: q});
-    clearInterval(timer); a.textContent = r.text;
+    clearInterval(timer); a.className = "answer"; a.textContent = r.text;
     talked.push([q, r.text, r.cards]); memory.set("talk", talked.slice(-20));
     a.after(...r.cards.map(c => card(c, false)));
   } catch (err) {
@@ -799,7 +908,11 @@ document.addEventListener("keydown", type_example);
 // Back to where the last visit ended. A shown screen cannot come back: Chrome asks for it anew each time.
 const was = memory.get("now") || "message", height = memory.get("scroll") || 0;
 let scrolled = false, wait_scroll = null;
-function scroll_back() { if (scrolled) return; scrolled = true; window.scrollTo(0, height); }
+// What the last visit left open is there at once, so that the page is tall enough to scroll back.
+function settle() {
+  for (const a of document.getAnimations ? document.getAnimations() : []) if (a.animationName === "unroll") { a.effect.target.setAttribute("data-quiet", ""); a.finish(); }
+}
+function scroll_back() { if (scrolled) return; scrolled = true; settle(); window.scrollTo(0, height); }
 window.addEventListener("scroll", () => { if (!scrolled) return; clearTimeout(wait_scroll); wait_scroll = setTimeout(() => memory.set("scroll", window.scrollY), 200); });
 memory.clean();
 Promise.resolve(pick(was)).then(() => { if (was !== "message") scroll_back(); });

@@ -7,6 +7,7 @@
 # and an event is given to the AI only when you ask about it.
 # <save_dir> gets the files you ask to keep (HTML, XML, text; never overwritten). HTML is opened with <open_command>.
 # Mail that may need a reply, and mail related to a question, is given to <ai_command>.
+# Write NONE for <senders_file>, <links_file>, <calendar_dir> or <open_command> to do without that part.
 # <state_dir> gets the dialogue, sent answers, what you marked as finished, changes to the calendar, and the AI's judgements.
 set -euo pipefail
 NAME="$(basename "$0")"
@@ -20,12 +21,13 @@ usage() {
 [ "$#" -eq 9 ] || usage "Wrong number of arguments"
 [ -x "$1/imc_mail_list.sh" ] || usage "No imc_mail_list.sh in $1"
 [ -x "$3" ] || usage "Not an executable file: $3"
-[ -f "$4" ] || usage "No such file: $4 (copy senders.local.tsv.template)"
-[ -f "$5" ] || usage "No such file: $5 (copy links.local.tsv.template)"
-for part in range_list save delete; do [ -x "$6/gcal_event_$part.sh" ] || usage "No gcal_event_$part.sh in $6"; done
+[ "$4" = NONE ] || [ -f "$4" ] || usage "No such file: $4 (copy senders.local.tsv.template, or write NONE)"
+[ "$5" = NONE ] || [ -f "$5" ] || usage "No such file: $5 (copy links.local.tsv.template, or write NONE)"
+for part in range_list save delete; do [ "$6" = NONE ] || [ -x "$6/gcal_event_$part.sh" ] || usage "No gcal_event_$part.sh in $6"; done
 [ -d "$7" ] || usage "No such folder: $7"
-[ -x "$8" ] || usage "Not an executable file: $8"
+[ "$8" = NONE ] || [ -x "$8" ] || usage "Not an executable file: $8"
 [[ "$9" =~ ^[0-9]+$ ]] || usage "Port must be a number: $9"
 mkdir -p "$2"; chmod 700 "$2"
 echo "$NAME: read $1 (read only), write $2, AI $3, senders $4, links $5, calendar $6, save to $7, open with $8, port $9 (this PC only)" >&2
-exec python3 "$HERE/serve.py" "$(cd "$1" && pwd)" "$(cd "$2" && pwd)" "$(readlink -f "$3")" "$(readlink -f "$4")" "$(readlink -f "$5")" "$(cd "$6" && pwd)" "$(cd "$7" && pwd)" "$(readlink -f "$8")" "$9"
+full() { if [ "$1" = NONE ]; then echo NONE; else readlink -f "$1"; fi; }
+exec python3 "$HERE/serve.py" "$(full "$1")" "$(full "$2")" "$(full "$3")" "$(full "$4")" "$(full "$5")" "$(full "$6")" "$(full "$7")" "$(full "$8")" "$9"

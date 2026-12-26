@@ -212,8 +212,8 @@ function card(c, finish) {
       catch (e) { label(q, "失敗: " + e.message); }
       q.disabled = false;
     };
-    row.append(b, q);
-    if (old.panel === "reply") { row.hidden = true; answer(c, row, () => { row.hidden = false; b.focus(); }, old.quoted ? old.d : null, keep, old); }
+    if (c.reply !== false) row.append(b, q);       // false: no sender is set for this account
+    if (old.panel === "reply" && c.reply !== false) { row.hidden = true; answer(c, row, () => { row.hidden = false; b.focus(); }, old.quoted ? old.d : null, keep, old); }
   }
   const talk = el("button", "", "AI と相談");
   talk.onclick = () => { const f = el("div", "reply"); row.hidden = true; row.after(f); consult(f, "mail", c.id, () => { keep(null); f.remove(); row.hidden = false; talk.focus(); }, text => keep({panel: "consult", text}), old.text || ""); };
@@ -563,13 +563,14 @@ const TREE = [
 const RUN = "M7 4l12 8l-12 8z", PEN = "M4 20l1-5L16 4l4 4L9 19z", PANES = ["message", "plan", "screen", "about"];
 const pane_of = id => PANES.includes(id) ? id : "screen";
 const waiting = el("span", "count"), rows_of = {}, closed = new Set();
+let has_calendar = true;
 let given = {}, now = "message";             // names the user gave, by id; the entry in use
 try { for (const id of JSON.parse(localStorage.getItem("closed")) || []) closed.add(id); } catch (e) {}
 const every = (list = TREE) => list.flatMap(n => [n, ...every(n.kids || [])]);
 const name_of = id => given[id] || every().find(n => n.id === id).name;
 function draw() {
   every().find(n => n.id === "scripts").kids = own.map(o => ({id: "script:" + o.name, name: o.name, icon: RUN, steps: o.steps}));
-  $("tree").replaceChildren(...TREE.map(n => node(n, true)));
+  $("tree").replaceChildren(...TREE.filter(n => n.id !== "plan" || has_calendar).map(n => node(n, true)));
   for (const id of ["plan", "look", "about"]) $("title-" + id).textContent = name_of(id);
 }
 function node(n, top) {
@@ -749,6 +750,7 @@ async function count() { head(await api("/api/inbox")); }   // leaves the cards 
 async function inbox() {
   let v;
   try { v = await api("/api/inbox"); } catch (e) { $("head").textContent = "側用人が止まっています"; $("sum").textContent = "sobayonin_serve.sh を動かすと、続きから始まります"; setTimeout(inbox, 3000); return; }
+  if (has_calendar !== (v.calendar !== false)) { has_calendar = !has_calendar; !has_calendar && now === "plan" ? pick("message") : draw(); }
   if (v.state === "ready") {
     head(v);
     $("cards").replaceChildren(...v.cards.map(c => card(c, true)));

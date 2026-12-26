@@ -3,6 +3,8 @@
 Called only through sobayonin_serve.sh.
 Arguments: <imc_dir> <state_dir> <ai_command> <senders_file> <links_file> <calendar_dir> <save_dir> <open_command> <port>
 
+The word NONE for <senders_file>, <links_file>, <calendar_dir> or <open_command> leaves that part out.
+
 Scripts narrow the mail down; the AI only judges and words what is left.
 What the AI returns is treated as text and as numbers of mails we gave it.
 """
@@ -39,7 +41,7 @@ ROBOT = re.compile(r"no.?reply|do.?not.?reply|notif|mailer-daemon|bounce", re.I)
 CODE_MAIL = re.compile(r"認証コード|確認コード|認証番号|ワンタイム|verification code|security code|passcode", re.I)
 
 lock = threading.Lock()
-view = {"state": "reading", "since": time.time(), "error": "", "cards": [], "read": 0, "suspicious": 0, "latest": ""}
+view = {"calendar": CALENDAR != "NONE", "state": "reading", "since": time.time(), "error": "", "cards": [], "read": 0, "suspicious": 0, "latest": ""}
 mails = {}           # message id -> mail
 sending = set()      # mails being answered right now, so that one press sends once
 turns = []           # this run's dialogue, for context
@@ -477,7 +479,7 @@ def save(text, show):
             continue
     else:
         raise ValueError("同じ名前のファイルが多すぎます")
-    opened = show and kind == "html" and subprocess.run([OPEN, path], capture_output=True).returncode == 0
+    opened = show and kind == "html" and OPEN != "NONE" and subprocess.run([OPEN, path], capture_output=True).returncode == 0
     append("dialogue.tsv", "sobayonin", "ファイルに保存しました: " + os.path.basename(path))
     return {"name": os.path.basename(path), "folder": os.path.basename(SAVE), "opened": opened}
 
@@ -521,6 +523,8 @@ class CalendarError(Exception):
 
 
 def calendar(command, *arguments, given="", why):
+    if CALENDAR == "NONE":
+        raise CalendarError("カレンダーは、使わない設定になっています")
     try:
         with calendar_lock:
             done = subprocess.run([os.path.join(CALENDAR, "gcal_event_%s.sh" % command), *arguments], input=given.encode(), capture_output=True, timeout=60)
@@ -689,13 +693,20 @@ def route(m):
         raise ValueError("詐欺の疑いがあるメールには返信できません")
     if len(m["answer_to"]) != 1:
         raise ValueError("宛先を 1 つに決められません")
-    with open(SENDERS, encoding="utf-8") as f:
+    with open(SENDERS if SENDERS != "NONE" else os.devnull, encoding="utf-8") as f:
         for line in f:
             part = line.rstrip("\n").split("\t")
             if len(part) == 3 and part[0] == m["account"]:
                 subject = m["subject"] if re.match(r"\s*re\s*[:：]", m["subject"], re.I) else "Re: " + m["subject"]
                 return {"from": part[1], "to": m["answer_to"][0], "subject": subject}, os.path.expanduser(part[2])
     raise ValueError("%s に届いたメールへは、まだここから返信できません" % m["account"])
+
+
+def can_answer(m):
+    try:
+        return bool(route(m))
+    except ValueError:
+        return False
 
 
 def draft(m, wish):
@@ -742,7 +753,7 @@ def tidy(m, text):
     mine = {str(i): t for i, (quoted, t) in enumerate(parts, 1) if not quoted}
     if not any(mine.values()):
         raise ValueError("あなたの返事がまだありません。書いてから押してください")
-    with open(LINKS, encoding="utf-8") as f:
+    with open(LINKS if LINKS != "NONE" else os.devnull, encoding="utf-8") as f:
         links = f.read().strip()
     shown = "\n".join('<part number="%d" kind="%s">\n%s\n</part>' % (i, "quoted" if quoted else "mine", t) for i, (quoted, t) in enumerate(parts, 1))
     answer = ask_ai(TIDY % (way["from"], "%s <%s>" % (m["who"], way["to"]), links or "（なし）", shown))
@@ -793,7 +804,7 @@ def send(m, text):
 
 
 def card(m):
-    return {k: m[k] for k in ("id", "when", "who", "from", "subject", "account", "suspicious")}
+    return dict({k: m[k] for k in ("id", "when", "who", "from", "subject", "account", "suspicious")}, reply=can_answer(m))
 
 
 FIND = """受信者が、自分に届いたメールについて尋ねている。いまは %s。

@@ -7,4 +7,7 @@ W="$(mktemp -d)"; trap 'kill "$PID" 2>/dev/null || true; rm -rf "$W"' EXIT
 python3 "$ROOT/tests/make.py" "$W"
 "$ROOT/sobayonin_serve.sh" "$W/imc" "$W/state" "$W/ai.sh" "$W/senders.tsv" "$W/links.tsv" "$W/gcal" "$W/Kept" "$W/open.sh" "$1" 2>"$W/err" & PID=$!
 python3 "$ROOT/tests/check.py" "$W" "$1" || { cat "$W/err" >&2; exit 1; }
+kill "$PID"; wait "$PID" 2>/dev/null || true
+"$ROOT/sobayonin_serve.sh" "$W/imc" "$W/state2" "$W/ai.sh" NONE NONE NONE "$W/Kept" NONE "$1" 2>"$W/err" & PID=$!
+python3 "$ROOT/tests/check_none.py" "$W" "$1" || { cat "$W/err" >&2; exit 1; }
 node "$ROOT/tests/page.js"

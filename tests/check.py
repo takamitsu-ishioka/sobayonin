@@ -17,6 +17,7 @@ for _ in range(100):
     except OSError: pass
     time.sleep(0.1)
 same("state", v["state"], "ready")
+same("calendar and senders are there", (v["calendar"], {c["reply"] for c in v["cards"]}), (True, {True}))
 same("only unanswered personal mail, twins merged", sorted(c["id"] for c in v["cards"]), ["ask", "html", "old2"])
 prompts = open(W + "/prompts").read()
 same("one-time codes stay here", "123456" in prompts or "987654" in prompts, False)

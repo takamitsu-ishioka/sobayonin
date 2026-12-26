@@ -32,12 +32,12 @@ global.documentPictureInPicture = {requestWindow: async () => {
 }};
 global.document = {getElementById: i => ids[i] ||= new El("div"), createElement: t => new El(t), createElementNS: (_, t) => new El(t), querySelector: t => new El(t), addEventListener: (_, f) => { onkey = f; }};
 const mk = (id, more) => ({id, who: id, from: id, subject: "件名", account: "a", when: "2026-12-26T08:00:00+0900", ask: "返す", suspicious: false, ...more});
-let cards = [mk("one"), mk("two")], fail = false;
+let cards = [mk("one"), mk("two")], fail = false, calendar = true;
 global.fetch = async (path, o) => {
   const body = o.body && JSON.parse(o.body); calls.push([path, body]);
   if (path === "/api/send" && fail) return {ok: false, json: async () => ({error: "だめ"})};
   if (path === "/api/send" || path === "/api/finish") cards = cards.filter(c => c.id !== body.id);
-  const answer = path === "/api/inbox" ? {state: "ready", cards, read: 2, suspicious: 0, latest: "2026-12-26T08:00:00+0900", seconds: 1}
+  const answer = path === "/api/inbox" ? {calendar, state: "ready", cards, read: 2, suspicious: 0, latest: "2026-12-26T08:00:00+0900", seconds: 1}
     : path === "/api/ask" ? {text: "答え", cards: [mk("bad", {suspicious: true})]}
     : path === "/api/consult" ? {text: "着替え"} : path === "/api/plan" ? {today: "2026-12-31", days: 30, events: [{date: "2026-12-30", start: "", end: "", last_date: "2027-01-02", title: "旅行", location: "", description: "<b>宿</b><br>朝食", reminders: "07:00", repeats: "yes", id: "t"}, {date: "2027-01-01", start: "08:00", end: "09:00", last_date: "2027-01-01", title: "空港", location: "成田", description: "長".repeat(61), reminders: "default", repeats: "no", id: "k"}]}
     : path === "/api/names" ? {} : path === "/api/rename" ? {names: body.id.startsWith("script:") ? {} : {[body.id]: body.name}, buttons: body.id.startsWith("script:") ? [{name: body.name, steps: ["記事にして", "Chrome で開いて"]}] : []}
@@ -216,5 +216,10 @@ const sends = () => calls.filter(c => c[0] === "/api/send");
   adds()[1].onclick(); assert.equal(only()[1].value, "2027-01-01", "the day is filled in"); only()[0].value = "有給"; ids.plan.all("div").find(d => d.className === "fields").oninput();
   await reload(); assert.equal(only()[0].value, "有給"); assert.equal(only()[1].value, "2027-01-01"); await button(ids.plan, "足して").onclick();
   assert.equal(calls.at(-2)[1].id, ""); assert.equal(calls.at(-2)[1].event.date, "2027-01-01"); assert(ids.plan.textContent.startsWith("1/1（金）の「有給」を足しました。")); assert.equal(only().length, 0); await reload(); assert(!ids.plan.all("input").length); assert(!document.getElementById("plan-new").all("input").length, "closed stays closed");
-  console.log("ok   page: write, go back, fix, fail, send");
+  cards = [mk("n1", {reply: false}), mk("n2", {reply: true})]; calendar = false; await reload();
+  const kinds = ids.cards.all("article").map(a => !!button(a, "返信したい"));
+  assert.deepEqual(kinds, [false, true], "no answer buttons without a sender");
+  assert(button(ids.cards.all("article")[0], "AI と相談"), "the rest stays");
+  assert(!button(ids.tree, "予定"), "no calendar entry"); assert.equal(shown(), "message", "and not left on its page");
+  console.log("ok   page: write, go back, fix, fail, send; parts left out");
 })().catch(e => { console.log("FAIL page: " + e.message); process.exit(1); });

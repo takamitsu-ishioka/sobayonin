@@ -1,9 +1,9 @@
 imc_dir	~/imc
 state_dir	_state
 ai_command	./ai_ask.sh
-senders_file	senders.local.tsv
-links_file	links.local.tsv
-calendar_dir	~/bin/gcal
-save_dir	/mnt/c/Users/me/Downloads
-open_command	~/bin/chrome.sh
+senders_file	NONE
+links_file	NONE
+calendar_dir	NONE
+save_dir	~
+open_command	NONE
 port	8950

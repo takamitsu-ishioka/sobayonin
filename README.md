@@ -1,6 +1,61 @@
-# 側用人（仮の名前）
+[English](README.en.md)
 
-あちこちに届くメッセージから、**返事が要るものだけ**を出す。その下で、メッセージについて何でも聞ける。
+# 側用人（そばようにん）
+
+届いたメールから、**返事が要るものだけ**を出します。「何をすればいい？」に答え、返信の下書きを手伝います。送るのは、あなたが「送って」を押したときだけです。
+
+画面の見本: https://jibundev.starship.jp/showcase.html
+
+**無料です。** 改変・再配布は自由です。クレジット（作者: 山田喜三郎）は必ず残してください。気が向いたら、ご寄付をください。
+
+## 始める前に
+
+- **今は、自分で組み立てられる人向けです。** コマンドを打ち、設定のファイルを書きます。確かめたのは作者の PC（Windows の中の Ubuntu と Chrome）だけです
+- **メールの一部は、AI（Anthropic の Claude）に渡ります。** 仕事のメールなど、渡してはいけないものがあるときは使わないでください
+- 画面の言葉は日本語だけです
+- 自分で組み立てられる気がしなくても、大丈夫です。どうしたいかを[作者に教えてください](https://jibundev.starship.jp/services.html)。見積もりは無料です
+
+## 始め方（メールだけ）
+
+要るもの: Ubuntu（Windows の中の WSL でもよい）、Python 3、[Claude Code](https://code.claude.com/docs)（ログイン済み。有料プランが要る）、IMAP で読めるメール
+
+1. メールを集める部品 [imc](https://github.com/takamitsu-ishioka/imc) を `~/imc` に置き、その README のとおりに、最初の同期まで済ませる
+2. 側用人を取って、設定を写す
+
+       git clone https://github.com/takamitsu-ishioka/sobayonin.git
+       cd sobayonin
+       cp settings.local.tsv.template settings.local.tsv
+
+3. 動かす
+
+       ./sobayonin_restart.sh settings.local.tsv
+
+4. ブラウザーで http://127.0.0.1:8950/ を開く
+
+コードや設定を直した後も、PC を再起動した後も、3 だけでよい。
+
+## 足せるもの
+
+`settings.local.tsv` で `NONE` になっている所を書き換えると、増えます。`NONE` のままなら、その機能は画面に出ません。
+
+| 名前 | できること | 書くもの |
+|---|---|---|
+| `senders_file` | 返信 | `senders.local.tsv`（`.template` を写し、どの口座のメールへ、どの差出人で返すかを書く） |
+| `links_file` | 「整えて」で、返信に入れてよい URL を AI に教える | `links.local.tsv`（`.template` を写す） |
+| `calendar_dir` | Google カレンダーの予定 | カレンダーの道具のフォルダー |
+| `open_command` | 保存した HTML を、すぐ開く | ファイルの場所を 1 つ受け取って開くコマンド |
+
+返信・カレンダー・Chrome の道具は、作者の道具箱に入っています。使うものだけ、それぞれの説明のとおりに設定してください。
+
+    git clone --depth 1 https://github.com/takamitsu-ishioka/home-ide-developer.git ~/sobayonin_tools
+
+- 返信: `~/sobayonin_tools/bin/smtp/smtp_message_send.sh`（メールを送れる SMTP のサーバーが要る）
+- カレンダー: `~/sobayonin_tools/bin/gcal`（Google Cloud での登録が要る）
+- Chrome: `~/sobayonin_tools/bin/chrome.sh`（Windows の中の Ubuntu だけ）
+
+同じ引数で動くものなら、自分で作った道具に替えられます。
+
+## 仕組みと、決めたこと
 
 - 系: 届いたメール（`~/imc` が集めたもの）→ `serve.py` → 返事が要るもの・問いへの答え
 - 開いた瞬間は受信箱、使い始めると対話。最初の画面は、一目で分かることを受け持つ
@@ -17,15 +72,7 @@
 - 絞り込みはスクリプト、判断と言葉だけ AI。広告・自動の知らせ・怪しいもの・返事済みを規則で外し、残りだけを AI が見る
 - わざと 1 つのかたまりで作ってある。分ける所は、使って見えてから決める
 
-## 使う
-
-    ./sobayonin_restart.sh settings.local.tsv
-
-コードを直した後も、PC を再起動した後も、これ 1 つでよい。
-
-初めてのときは `settings.local.tsv.template` を `settings.local.tsv` に写して直す。`senders.local.tsv.template` も `senders.local.tsv` に写し、どの口座に届いたメールへ、どの差出人で返すかを書く。`links.local.tsv.template` も `links.local.tsv` に写し、返信に入れてよい URL を書く。
-
-ブラウザで http://127.0.0.1:8950/ を開く。検査: `tests/run.sh 18950`
+検査: `tests/run.sh 18950`（Node.js が要る。本物のメールにも AI にも触らない）
 
 ## 守り
 

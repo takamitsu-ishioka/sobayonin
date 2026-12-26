@@ -9,12 +9,14 @@
 @media(prefers-color-scheme:dark){:root{--bg:#161b19;--card:#212826;--ink:#e8ebe6;--dim:#9aa59f;--line:#36403c;--main:#7cc3a9;--red:#e58a7b}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif}
-nav{position:fixed;left:0;top:0;bottom:0;width:210px;padding:24px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+nav{position:fixed;left:0;top:0;bottom:0;width:290px;padding:24px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
 nav .name{padding:0 12px}
-nav button{display:flex;align-items:center;width:100%;border-color:transparent;padding:10px 12px;font-size:17px;text-align:left}
+nav button{display:flex;align-items:center;width:100%;border-color:transparent;padding:10px 12px;font-size:16px;text-align:left}
+nav svg{flex:none}
 nav button[aria-current=true]{background:var(--card);border-color:var(--line);font-weight:700}
+nav button.own{padding-left:38px;font-size:15px}
 nav .count{margin-left:auto;color:var(--main);font-weight:700}
-main{margin-left:210px;padding:24px 28px 130px}
+main{margin-left:290px;padding:24px 28px 130px}
 main section{max-width:860px}
 section[hidden]{display:none}
 .name{color:var(--dim);font-size:15px;margin:0 0 14px}
@@ -45,17 +47,21 @@ button:disabled{opacity:.5}
 .panel .big{font-size:22px;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
 .panel video{width:100%;max-height:150px;object-fit:contain;background:#0003;border-radius:8px}
 .panel .row{margin-top:2px}
+.panel .list{display:flex;flex-direction:column;gap:6px}
+.panel .list button{text-align:left;padding:9px 14px}
+.panel .answer{max-height:300px;overflow:auto;overflow-wrap:anywhere}
+.panel textarea{width:100%;height:auto;flex:none}
 #look .row{margin:8px 0 0}
 #look .reply{border:0;margin:0;padding:0}
 #look .reply .row{margin:10px 0}
-form{position:fixed;left:210px;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 28px}
+form{position:fixed;left:290px;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 28px}
 form div{max-width:860px;display:flex;gap:10px}
 textarea{flex:1;min-width:0;font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:none;height:50px}
 form button{background:var(--main);color:var(--bg);border:0;padding:0 22px}
 form button:disabled{opacity:.5}
-@media(max-width:760px){
-nav{position:static;width:auto;flex-direction:row;align-items:center;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line)}
-nav .name{margin:0;padding:0 6px 0 0} nav button{width:auto;gap:4px;padding:8px 10px}
+@media(max-width:860px){
+nav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line)}
+nav .name{margin:0;padding:0 6px 0 0} nav button,nav button.own{width:auto;gap:4px;padding:8px 10px}
 main{margin-left:0;padding:18px 16px 130px} form{left:0;padding:12px 16px}
 }
 </style>
@@ -74,7 +80,7 @@ main{margin-left:0;padding:18px 16px 130px} form{left:0;padding:12px 16px}
 </div></form>
 </section>
 <section id="pane-screen" hidden>
-<h1>画面で困ったら</h1>
+<h1>側用人に画面を見せる</h1>
 <div id="look"></div>
 </section>
 </main>
@@ -85,7 +91,7 @@ const $ = id => document.getElementById(id);
 // Line icons, 24 x 24. A button gets one when its label is listed here.
 const ICONS = {
   "メッセージ": "M3 6h18v12H3z M3 7l9 7l9-7",
-  "画面": "M3 5h18v11H3z M9 20h6 M12 16v4",
+  "側用人に画面を見せる": "M3 5h18v11H3z M9 20h6 M12 16v4",
   "原文を見せて": "M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6",
   "閉じる": "M6 6l12 12 M18 6L6 18",
   "何をすればいい？": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7 M12 16.5v.3",
@@ -221,91 +227,220 @@ function answer(c, row, close) {
   }
   first();
 }
-// Showing a screen: the user picks a window once; after that, one press of "次は？" sends one picture.
-// Nothing is sent between presses.
+// Showing a screen: Chrome's own list of windows and tabs comes first, then what to do with the one chosen.
+// What was seen and said is kept in this page until "終わりにして", so each answer can use all of it.
+// Pictures leave this PC only when a choice or "次は？" is pressed.
 let stop_showing = null;
-function look_button() {
-  const r = el("div", "row"), b = el("button", "", "画面を見て教えて");
-  b.onclick = () => ask_screen(""); r.append(b); $("look").replaceChildren(r);
+const MOST_PICTURES = 30;
+const WISHES = ["これは何？", "怪しくない？", "日本語にして"];
+const SCROLL = "スクロールして見せる";      // as a step of a button: gather a long page first
+let own = [];                              // the buttons the user made: {name, steps}
+function own_buttons(list) {
+  own = list;
+  for (const b of $("nav").querySelectorAll(".own")) b.remove();
+  $("nav").append(...own.map(o => { const b = el("button", "own", o.name); b.onclick = () => ask_screen("", o.steps); return b; }));
+  if (!stop_showing) look_button();
 }
-function ask_screen(goal) {
+function look_button(message) {
+  const r = el("div", "row"), b = el("button", "", "窓の一覧を出して");
+  b.onclick = () => ask_screen(""); r.append(b);
+  $("look").replaceChildren(el("div", "meta", message || ""), r, ...own.map(o => {
+    const c = el("div", "card"), line = el("div", "row"), run = el("button", "", o.name), drop = el("button", "", "このボタンを消したい");
+    run.onclick = () => ask_screen("", o.steps);
+    drop.onclick = async () => { drop.disabled = true; try { own_buttons(await api("/api/button_remove", {name: o.name})); } catch (e) { drop.disabled = false; label(drop, "失敗。もう一度押す"); } };
+    line.append(run, drop); c.append(el("div", "meta", o.steps.join(" → ")), line); return c;
+  }));
+}
+async function ask_screen(goal, steps) {
   if (stop_showing) stop_showing("");
-  pick("screen");
-  const f = el("div", "card"), l = el("label", "ask", "何をしたいですか？"), box = el("div", "reply"), t = el("textarea"), r = el("div", "row");
-  const g = el("button", "go", "次へ"), b = el("button", "", "戻る"), note = el("div", "meta", "書いたら「次へ」を押してください。どの窓を見せるかを、Chrome が聞いてきます");
-  t.value = goal; t.rows = 2; t.placeholder = "例: プライムを解約したい";
-  l.append(t); r.append(g, b); box.append(l, r, note); f.append(box);
-  b.onclick = look_button;
-  f.onkeydown = e => {
-    if (e.isComposing) return;
-    if (e.key === "Escape") look_button();
-    if (e.key === "Enter" && !e.shiftKey && e.target === t) { e.preventDefault(); g.onclick(); }
-  };
-  g.onclick = async () => {
-    const want = t.value.trim();
-    if (!want) { note.className = "bad"; note.textContent = "したいことを、ひとこと書いてください"; t.focus(); return; }
-    let stream;
-    try {
-      const how = {video: {displaySurface: "window"}, audio: false};
-      if (window.CaptureController) { how.controller = new CaptureController(); try { how.controller.setFocusBehavior("no-focus-change"); } catch (e) {} }
-      stream = await navigator.mediaDevices.getDisplayMedia(how);
-    } catch (e) { note.className = "bad"; note.textContent = "窓が選ばれませんでした。もう一度「次へ」を押してください"; return; }
-    show_panel(want, stream);
-  };
-  $("look").replaceChildren(f); t.focus(); f.scrollIntoView({block: "center"});
+  pick("screen"); $("look").replaceChildren(el("div", "meta", "一覧から、見せたいものを 1 つ選んでください"));
+  let stream;
+  try {
+    const how = {video: {displaySurface: "window"}, audio: false};
+    if (window.CaptureController) { how.controller = new CaptureController(); try { how.controller.setFocusBehavior("no-focus-change"); } catch (e) {} }
+    stream = await navigator.mediaDevices.getDisplayMedia(how);
+  } catch (e) { look_button("何も選ばれませんでした"); return; }
+  await show_panel(goal, stream, steps);
 }
-async function show_panel(goal, stream) {
-  const steps = [], p = el("div", "panel"), video = el("video"), big = el("div", "big", "見せたい画面を出して、「次は？」を押してください"), more = el("div");
-  more.append(el("div", "meta", "押した瞬間の画面 1 枚が、AI（Anthropic）に渡ります。見られたくない物は、先に閉じてください"));
-  const r = el("div", "row"), next = el("button", "go", "次は？"), quit = el("button", "", "終わりにして");
-  let small = null;
-  video.muted = true; video.srcObject = stream; big.setAttribute("aria-live", "polite");
-  r.append(next, quit); p.append(big, more, r, video);
+// What the user's own words order us to do with the answer. Never decided by the AI, which also reads strangers' text.
+function ordered(q) {
+  if (/ない|なくて|方法|やり方|どうやって/.test(q)) return "";
+  if (/chrome|クローム|ブラウザ/i.test(q) && /開|ひらい|表示|見せ|見た|出し/.test(q)) return "show";
+  return /保存|(ファイル|file)(に|化)/i.test(q) ? "save" : "";
+}
+// "Chrome で開いて" and nothing more: the thing made last is meant, so no new answer is needed.
+const only_order = q => !q.replace(/chrome|クローム|ブラウザー?|google|html|ファイル|file|それ|これ|記事|保存|表示|開い|ひらい|見せ|出し|ください|ほしい|に|で|を|は|化|して|し|て|と|[\s、。！!]/gi, "");
+async function show_panel(goal, stream, steps) {
+  const p = el("div", "panel"), body = el("div", "panel"), video = el("video"), foot = el("div", "row"), quit = el("button", "", "終わりにして");
+  const did = [];                  // what the user had us do, in order: it can become a button
+  const seen = [], said = [];      // pictures, and [question, answer] pairs, oldest first
+  let small = null, made = "", look_now = null, gathering = null;
+  body.style = "padding:0"; body.setAttribute("aria-live", "polite");
+  video.muted = true; video.srcObject = stream; foot.append(quit); p.append(video, body, foot);
   const end = stop_showing = message => {
     if (stop_showing !== end) return;
+    if (gathering) gathering();
     stop_showing = null; stream.getTracks().forEach(t => t.stop());
     if (small) small.close();
-    look_button(); if (message) $("look").append(el("div", "meta", message));
+    look_button(message);
   };
+  const live = () => stop_showing === end;
   quit.onclick = () => end("画面を見るのをやめました");
   stream.getVideoTracks()[0].onended = () => end("画面の共有が終わりました");
-  next.onclick = async () => {
-    const start = Date.now(), tick = () => { big.textContent = "画面を見ています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
-    next.disabled = true; more.replaceChildren(); tick();
-    const timer = setInterval(tick, 1000);
+
+  const button = (name, act, main) => { const b = el("button", main ? "go" : "", name); b.onclick = act; return b; };
+  const row = (...buttons) => { const r = el("div", "row"); r.append(...buttons); return r; };
+  const frame = (...kids) => body.replaceChildren(...kids);
+  function picture() {
+    if (!video.videoWidth) throw new Error("画面がまだ写っていません");
+    const c = el("canvas"), k = Math.min(1, 1568 / Math.max(video.videoWidth, video.videoHeight));
+    c.width = Math.round(video.videoWidth * k); c.height = Math.round(video.videoHeight * k);
+    c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.88).split(",")[1];
+  }
+  // A small grey copy, to tell whether the screen has changed.
+  function glance() {
+    const c = el("canvas"); c.width = c.height = 96;
+    const g = c.getContext("2d", {willReadFrequently: true}); g.drawImage(video, 0, 0, 96, 96);
+    const d = g.getImageData(0, 0, 96, 96).data, out = [];
+    for (let i = 0; i < d.length; i += 4) out.push((d[i] + d[i + 1] + d[i + 2]) / 3);
+    return out;
+  }
+  const differs = (a, b) => !a || a.filter((v, i) => Math.abs(v - b[i]) > 12).length > a.length * 0.02;
+  function remember() {
+    const shot = picture(), g = glance();
+    if (!differs(look_now, g)) return false;
+    seen.push(shot); look_now = g; if (seen.length > MOST_PICTURES) seen.shift();
+    return true;
+  }
+  // The user scrolls; we keep a picture each time the screen settles or has kept moving for a second.
+  function gather(then) {
+    const count = el("div", "meta"), clock = small && small.setInterval ? small : window;
+    let before = null, moving = 0;
+    const tell = () => { count.textContent = seen.length >= MOST_PICTURES ? MOST_PICTURES + " 枚になりました。ここまでで「見せ終わった」を押してください" : seen.length + " 枚見ました"; };
+    const look = () => {
+      if (seen.length >= MOST_PICTURES || !video.videoWidth) return;
+      const now = glance(); moving = differs(before, now) ? moving + 1 : 0; before = now;
+      if (moving === 0 || moving % 2 === 0) remember();
+      tell();
+    };
+    const timer = clock.setInterval(look, 500);
+    gathering = () => { clock.clearInterval(timer); gathering = null; };
+    frame(el("div", "big", "ページの一番上から下まで、ゆっくりスクロールしてください"), count,
+      row(button("見せ終わった", () => { gathering(); if (!did.includes(SCROLL)) did.unshift(SCROLL); then(); }, true), button("戻る", () => { gathering(); choices(); })));
+    look(); tell();
+  }
+  async function send(path, more, done, again, back) {
+    const start = Date.now(), big = el("div", "big"), tick = () => { big.textContent = "画面を見ています… " + Math.floor((Date.now() - start) / 1000) + " 秒"; };
+    frame(big); tick(); const timer = setInterval(tick, 1000);
+    try { const a = await api(path, more()); clearInterval(timer); if (live()) done(a); }
+    catch (e) { clearInterval(timer); if (live()) frame(el("div", "big", "答えられませんでした"), el("div", "bad", e.message), row(button("もう一度", again, true), button("戻る", back))); }
+  }
+  function choices() {
+    const list = el("div", "list");
+    list.append(button("次に押すものを教えて", () => write("何をしたいですか？", "例: プライムを解約したい", press)),
+      ...WISHES.map(w => button(w, () => ask(w))), button("長いページなので、スクロールして見せる", () => gather(choices)), button("どれでもない（自分で書く）", () => write("何をしてほしいですか？", "例: note の記事にして", ask)));
+    list.prepend(...own.map(o => button(o.name, () => run(o.steps))));
+    frame(el("div", "big", "これを、どうしたいですか？"), list,
+      el("div", "meta", seen.length ? "ここまでに見た画面 " + seen.length + " 枚と、話したことを覚えています" : "用件を押すと、見た画面が AI（Anthropic）に渡ります。見られたくない物は、先に閉じてください"), offer(choices));
+  }
+  // <more>: value (text to start from), many (one item a line, so Enter makes a new line), back (where "戻る" goes)
+  function write(title, example, act, more = {}) {
+    const back = more.back || choices, note = el("div", "bad");
+    const t = el("textarea"), go = async () => { if (!t.value.trim()) return t.focus(); try { await act(t.value.trim()); } catch (e) { note.textContent = e.message; } };
+    t.rows = more.many ? 6 : 2; t.value = more.value || ""; t.placeholder = example; t.setAttribute("aria-label", title);
+    t.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === "Escape") back();
+      if (e.key === "Enter" && !e.shiftKey && !more.many) { e.preventDefault(); go(); }
+    };
+    frame(el("div", "big", title), t, note, row(button("次へ", go, true), button("戻る", back))); t.focus();
+  }
+  const go_on = () => button("続けて頼みたい", () => write("続けて、どうしますか？", "例: Chrome で開いて", ask), true);
+  // Carry out the steps of a button. Each starts only when the one before has ended well.
+  function run([step, ...rest]) {
+    const then = rest.length ? () => run(rest) : null;
+    step === SCROLL ? gather(then || choices) : ask(step, false, then);
+  }
+  // "今の手順をボタンにしますか？" unless a button already does exactly this.
+  function offer(back) {
+    const same = own.some(o => o.steps.join("\n") === did.join("\n"));
+    if (!did.length || same || (did.length === 1 && WISHES.includes(did[0]))) return "";
+    const box = el("div", "guide");
+    box.append(el("div", "", "今の手順をボタンにしますか？"), row(button("ボタンにしたい", () => {
+      const steps_first = value => write("この手順をボタンにします。1 行に 1 つです（直せます）", "", steps => {
+        write("ボタンの名前は？", "例: note の記事にして開く", async name => {
+          own_buttons(await api("/api/button_add", {name, steps: steps.split("\n")}));
+          frame(el("div", "big", "ボタンを作りました"), el("div", "meta", "左の列に「" + name + "」があります。次からは、押して窓を選ぶだけです"), row(button("戻る", choices)));
+        }, {back: () => steps_first(steps)});
+      }, {value, many: true, back});
+      steps_first(did.join("\n"));
+    })));
+    return box;
+  }
+  function ask(question, shown, then) {
+    const order = ordered(question), finish = text => { did.push(question); order ? keep(question, text, order === "show", then) : then ? then() : answer_text(question, text); };
+    if (order && made && only_order(question)) { said.push([question, "（直前の物を渡した）"]); finish(made); return; }
+    send("/api/see", () => { if (!shown) remember(); if (!seen.length) throw new Error("画面がまだ写っていません"); return {question, said, pictures: seen}; }, a => {
+      said.push([question, a.text]);
+      if (a.more) { frame(el("div", "meta", question), el("div", "answer", a.text), row(button("スクロールして見せる", () => gather(() => ask(question, true, then)), true), button("戻る", choices))); return; }
+      made = a.text; finish(a.text);
+    }, () => ask(question, shown, then), choices);
+  }
+  function answer_text(question, text) {
+    const copy = button("コピーしたい", async () => {
+      try { await (small || window).navigator.clipboard.writeText(text); label(copy, "コピーしました"); } catch (e) { label(copy, "失敗。もう一度押す"); }
+    });
+    frame(el("div", "meta", question), el("div", "answer", text), row(go_on(), button("Chrome で開きたい", () => { did.push("Chrome で開いて"); return keep(question, text, true); }),
+      button("ファイルに保存したい", () => { did.push("ファイルに保存して"); return keep(question, text, false); }), copy, button("戻る", choices)), offer(() => answer_text(question, text)));
+  }
+  async function keep(question, text, show, then) {
+    const read = button("ここで読みたい", () => answer_text(question, text));
+    frame(el("div", "big", show ? "Chrome で開いています…" : "保存しています…"));
     try {
-      if (!video.videoWidth) throw new Error("画面がまだ写っていません");
-      const c = el("canvas"), k = Math.min(1, 1568 / Math.max(video.videoWidth, video.videoHeight));
-      c.width = Math.round(video.videoWidth * k); c.height = Math.round(video.videoHeight * k);
-      c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
-      const a = await api("/api/look", {goal, steps, picture: c.toDataURL("image/jpeg", 0.88).split(",")[1]});
-      steps.push(a.text); clearInterval(timer);
-      big.textContent = (a.kind === "stop" ? "待ってください。" : a.kind === "done" ? "済みました。" : "") + a.text;
-      if (a.where) more.append(el("div", "", a.where));
-      if (a.final) more.append(el("div", "bad", "押すと、取り消せないかもしれません。よく見てから押してください"));
-      if (a.avoid) more.append(el("div", "meta", a.avoid));
-    } catch (e) { clearInterval(timer); big.textContent = "答えられませんでした。もう一度「次は？」を押してください"; more.replaceChildren(el("div", "meta", e.message)); }
-    next.disabled = false;
-  };
+      const f = await api("/api/save", {text, show});
+      if (!live()) return;
+      if (then) return then();
+      const kept = () => frame(el("div", "big", f.opened ? "Chrome で開きました" : "保存しました"), el("div", "meta", f.folder + " フォルダーの " + f.name),
+        el("div", "meta", show && !f.opened ? "Chrome では開けませんでした。フォルダーから開いてください" : ""), row(go_on(), read, button("戻る", choices)), offer(kept));
+      kept();
+    } catch (e) { frame(el("div", "big", "できませんでした"), el("div", "bad", e.message), row(go_on(), read, button("戻る", choices))); }
+  }
+  function press(want) {
+    const next = () => send("/api/look", () => { remember(); return {goal: want, steps: said.map(([q, a]) => q + " → " + a), picture: picture()}; }, a => {
+      said.push(["次は？", a.text]);
+      frame(...[el("div", "big", (a.kind === "stop" ? "待ってください。" : a.kind === "done" ? "済みました。" : "") + a.text),
+        a.where && el("div", "", a.where),
+        a.final && el("div", "bad", "押すと、取り消せないかもしれません。よく見てから押してください"),
+        a.avoid && el("div", "meta", a.avoid),
+        row(button("次は？", next, true), button("戻る", choices))].filter(Boolean));
+    }, next, choices);
+    frame(el("div", "big", "その画面を出して、「次は？」を押してください"), el("div", "meta", "したいこと: " + want), row(button("次は？", next, true), button("戻る", choices)));
+  }
+
   async function float() {      // a small window that stays in front; Chrome and Edge have it
-    small = await window.documentPictureInPicture.requestWindow({width: 380, height: 430});
+    small = await window.documentPictureInPicture.requestWindow({width: 400, height: 560});
     small.document.head.append(document.querySelector("style").cloneNode(true));
     small.document.title = "側用人"; small.document.body.append(p);
+    small.document.addEventListener("keydown", type_example);
     small.addEventListener("pagehide", () => { small = null; end("画面を見るのをやめました"); });
-    $("look").replaceChildren(el("div", "meta", "小さな窓で案内しています"));
+    $("look").replaceChildren(el("div", "meta", "小さな窓を見てください"), row(button("別の窓を選ばせて", () => ask_screen(""))));
   }
-  if (!window.documentPictureInPicture) { const c = el("div", "card"); c.append(p); $("look").replaceChildren(c); }
+  const inside = () => { const c = el("div", "card"); c.append(p); $("look").replaceChildren(c); };
+  if (goal) press(goal);
+  else if (steps) frame(el("div", "big", "見せたい画面を出して、「始めて」を押してください"), el("div", "meta", steps.join(" → ")), row(button("始めて", () => run(steps), true), button("戻る", choices)));
+  else choices();
+  if (!window.documentPictureInPicture) inside();
   else try { await float(); } catch (e) {     // Chrome wants a fresh press before it opens a window
-    const row = el("div", "row"), b = el("button", "go", "小さな窓を出して");
-    b.onclick = async () => { try { await float(); video.play(); } catch (e) { const c = el("div", "card"); c.append(p); $("look").replaceChildren(c); video.play(); } };
-    row.append(b); $("look").replaceChildren(row); return;
+    $("look").replaceChildren(row(button("小さな窓を出して", async () => { try { await float(); } catch (e) { inside(); } video.play(); }, true)));
+    return;
   }
   video.play();
 }
 // The left column: one kind of work each. Changing it hides the other pane but keeps what was going on there.
-const KINDS = [["メッセージ", "message"], ["画面", "screen"]], tabs = {}, waiting = el("span", "count");
+const KINDS = [["メッセージ", "message"], ["側用人に画面を見せる", "screen"]], tabs = {}, waiting = el("span", "count");
 for (const [name, id] of KINDS) {
-  tabs[id] = el("button", "", name); tabs[id].onclick = () => pick(id); $("nav").append(tabs[id]);
+  tabs[id] = el("button", "", name); tabs[id].onclick = () => id === "screen" && !stop_showing ? ask_screen("") : pick(id); $("nav").append(tabs[id]);
 }
 tabs.message.append(waiting);
 function pick(chosen) {
@@ -351,13 +486,15 @@ $("form").onsubmit = async e => {
 };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); } };
 // Tab in an empty box types its example. With text in the box, Tab moves on as usual.
-document.addEventListener("keydown", e => {
+function type_example(e) {
   const t = e.target, mark = "例: ";
   if (e.key !== "Tab" || e.shiftKey || e.isComposing || t.tagName !== "TEXTAREA" || t.value || !t.placeholder.startsWith(mark)) return;
   e.preventDefault(); t.value = t.placeholder.slice(mark.length);
-});
+}
+document.addEventListener("keydown", type_example);
 pick("message");
 look_button();
+api("/api/buttons").then(own_buttons, () => {});
 inbox();
 </script>
 </body>

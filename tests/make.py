@@ -31,7 +31,8 @@ script(W + "/imc/imc_mail_list.sh", '#!/bin/bash\ncat "$(dirname "$0")/list.json
 open(W + "/ai.py", "w").write('''import sys, re, json
 t = sys.stdin.read(); open(sys.argv[1] + "/prompts", "a").write(t)
 parts = re.findall(r'<mail number="(\\d+)">(.*?)</mail>', t, re.S)
-if '"final"' in t:
+if '安全だとは言い切らない' in t: open(sys.argv[1] + "/picture", "w").write(sys.argv[2]); open(sys.argv[1] + "/count", "w").write(str(len(sys.argv) - 2)); print(json.dumps({"text": "" if "空" in t.split("頼み: ")[1][:9] else "怪しい点は見つからない", "more": True}))
+elif '"final"' in t:
     seen = open(sys.argv[2], "rb").read(); open(sys.argv[1] + "/picture", "w").write(sys.argv[2])
     print(json.dumps({"kind": "bogus" if b"BAD" in seen else "do", "text": "「終了」を押してください", "where": "右", "avoid": None, "final": True}))
 elif '"tree"' in t: print(json.dumps({"tree": {"ask": "q", "yes": {"do": ["a", "b", "c", "d"], "evil": 1}, "no": {"nothing": "n"}} if "日程" in t else {"ask": "q", "yes": {"do": []}}, "deadline": "来週", "quote": "来週の ご都合"}))
@@ -40,6 +41,8 @@ elif '{"mails":[' in t: print(json.dumps({"mails": [{"number": int(n), "reply": 
 elif '"words"' in t: print('{"words":["血圧計"],"days":7}')
 else: print(json.dumps({"text": "<b>答え</b>", "mails": [1, 999, "x", 1]}))
 ''')
-script(W + "/ai.sh", '#!/bin/bash\nexec python3 "%s/ai.py" "%s" "$1"\n' % (W, W))
+script(W + "/ai.sh", '#!/bin/bash\nexec python3 "%s/ai.py" "%s" "$@"\n' % (W, W))
 script(W + "/send.sh", '#!/bin/bash\nprintf "%%s|" "$@" >> "%s/out"; cat >> "%s/out"; echo >> "%s/out"; sleep 0.5; [ "$2" != saburo@example.com ]\n' % (W, W, W))
 open(W + "/senders.tsv", "w").write("a\tMe <me@example.com>\t%s/send.sh\n" % W)
+os.makedirs(W + "/Kept")
+script(W + "/open.sh", '#!/bin/bash\necho "$1" >> "%s/opened"\n' % W)

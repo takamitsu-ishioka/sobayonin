@@ -6,14 +6,14 @@ From the mail you've received, it shows **only what needs a reply**. It answers 
 
 Screen samples: https://jibundev.starship.jp/showcase.html
 
-**It's free.** You are free to modify and redistribute it. Please be sure to keep the credit (Author: Kisaburo Yamada). If you feel like it, donations are welcome.
+**It's free.** You are free to modify and redistribute it. Please be sure to keep the credit (Author: Kisaburo Yamada). If you feel like it, [donations](https://github.com/sponsors/takamitsu-ishioka) are welcome.
 
 ## Before you start
 
 - **For now, it's for people who can set it up themselves.** You type commands and write configuration files. It has only been verified on the author's PC (Ubuntu inside Windows, and Chrome)
 - **Part of your mail is passed to an AI (Anthropic's Claude).** Do not use it if you have things that must not be passed on, such as work mail
 - The on-screen text is in Japanese only
-- It's fine if you don't feel able to set it up yourself. [Tell the author](https://jibundev.starship.jp/services.html) what you want to do. Estimates are free
+- It's fine if you don't feel able to set it up yourself. [Tell the author](https://jibundev.starship.jp/services.html) what you want to do. We will build it together, free of charge
 
 ## Getting started (mail only)
 

@@ -13,7 +13,7 @@ Screen samples: https://jibundev.starship.jp/showcase.html
 - **For now, it's for people who can set it up themselves.** You type commands and write configuration files. It has only been verified on the author's PC (Ubuntu inside Windows, and Chrome)
 - **Part of your mail is passed to an AI (Anthropic's Claude).** Do not use it if you have things that must not be passed on, such as work mail
 - The on-screen text is in Japanese only
-- It's fine if you don't feel able to set it up yourself. [Tell the author](https://jibundev.starship.jp/services.html) what you want to do. We will build it together. You decide the price after you receive it (zero is fine)
+- It's fine if you don't feel able to set it up yourself. [Tell the author](https://jibundev.starship.jp/services.html) what you want to do. We will build it together
 
 ## Getting started (mail only)
 
